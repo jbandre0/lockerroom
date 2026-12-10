@@ -1,0 +1,246 @@
+// The how-it-works page. Written so that someone who disagrees with the model has enough
+// information to argue with it specifically, rather than vaguely. Every claim on this page either
+// points at a file in the repository or at a number in data/.
+
+import { calibration, accuracy, index, season, fail } from "../data.js";
+import { shell, pct, f1, f2, sgn, esc, barRows, tableFold } from "../ui.js";
+
+shell({ page: "about.html" });
+const out = document.getElementById("out");
+
+try {
+  const [C, A, idx] = await Promise.all([calibration(), accuracy(), index()]);
+  const S = await season(String(C.season));
+  render(C, A, idx, S);
+} catch (e) {
+  fail(out, e);
+}
+
+function render(C, A, idx, S) {
+  const rel = S.reliability;
+  const relRows = [
+    ["3-point percentage allowed", rel.p3.rel.def, "p3", "def"],
+    ["Free-throw percentage allowed", rel.ft.rel.def, "ft", "def"],
+    ["Opponent offensive-rebound rate", rel.orb.rel.def, "orb", "def"],
+    ["3-point percentage taken", rel.p3.rel.off, "p3", "off"],
+    ["Free-throw percentage", rel.ft.rel.off, "ft", "off"],
+    ["Turnover rate", rel.tov.rel.off, "tov", "off"],
+    ["2-point percentage", rel.p2.rel.off, "p2", "off"],
+    ["Pace", rel.tempo.rel.off, "tempo", "off"],
+    ["Offensive-rebound rate", rel.orb.rel.off, "orb", "off"],
+    ["Points per possession", rel.ppp.rel.off, "ppp", "off"],
+    ["Share of shots from three", rel.tpr.rel.off, "tpr", "off"],
+  ].sort((a, b) => a[1] - b[1]);
+
+  out.innerHTML = `
+    <h1>How it works</h1>
+    <p class="sub">Locker Room takes public ESPN box scores, turns them into a per-team profile of
+    how a team actually plays, and then plays the game out one possession at a time, forty thousand
+    times. There is no machine learning in it, no neural net, and no hand-tuned "power rating" that
+    somebody felt was about right. Every number is derived, and the derivation is in this
+    repository.</p>
+
+    <section class="card">
+      <h2>The short version</h2>
+      <ol class="note bullets">
+        <li><b>Pull the games.</b> Every Division I box score ESPN has for the season, through its
+        public scoreboard and summary endpoints. ${S.games.toLocaleString()} games and
+        ${S.teams.length} teams for ${esc(idx.seasons.find((s) => s.season === C.season)?.label || C.season)}.</li>
+        <li><b>Adjust for opponent.</b> Raw stats are mostly schedule. Every rate is decomposed into
+        a league average, an offensive effect per team, a defensive effect per team, and a venue
+        effect, by alternating weighted least squares until it stops moving.</li>
+        <li><b>Shrink each rate by how much of it is real.</b> Measured per stat from the data
+        itself using split-half reliability, not guessed.</li>
+        <li><b>Rate the teams.</b> A ridge-regularised margin model solved by conjugate gradient,
+        with home-court advantage fitted jointly rather than assumed.</li>
+        <li><b>Translate the profile into engine inputs</b> and calibrate those inputs until the
+        simulated league reproduces the real league to within a tenth of a percent.</li>
+        <li><b>Simulate.</b> Possession by possession, in a Web Worker so the page stays alive.</li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2>Why raw stats are a trap</h2>
+      <p class="note">A team that shoots 54% might have great shooters or a soft schedule, and the
+      box score cannot tell you which. So every rate is fitted as</p>
+      <p class="formula"><code>observed = league average + offence(team) + defence(opponent) + venue × home</code></p>
+      <p class="note">solved by alternating weighted least squares, weighting each game by its
+      possession count, until the effects stop moving. The same machinery produces home-court
+      advantage, and that detail matters more than it sounds. The raw home scoring margin in
+      ${esc(String(C.season))} was about 5.7 points, which is wrong, because strong teams host weak
+      opponents more often than the reverse. Fitting the home effect <i>jointly with the ratings</i>
+      so that schedule is held constant gives <b>${f1(C.hfa)} points</b>, which is what college
+      basketball actually is.</p>
+    </section>
+
+    <section class="card">
+      <h2>How much of a stat is real</h2>
+      <p class="note">Shrinking a noisy estimate toward the league average is standard. The usual
+      way to do it is to pick a shrinkage constant that feels sensible, which is a polite way of
+      saying make it up. Instead, each stat is split in half by game: odd games against even games,
+      opponent-adjusted separately. If a stat is a real skill, a team's two halves agree. If it is
+      luck, they do not.</p>
+      <p class="formula"><code>signal = cov(half A, half B)</code> &nbsp;·&nbsp;
+      <code>noise = (var(half) − signal) × weight</code> &nbsp;·&nbsp;
+      <code>keep<sub>team</sub> = possessions / (possessions + noise/signal)</code></p>
+      <p class="note">That is James-Stein shrinkage with the constant measured rather than chosen,
+      and the results are a sanity check on the whole method, because they land where basketball
+      analytics already knows they should.</p>
+      <div id="rel"></div>
+      <p class="note">Read the bottom of that chart. <b>Free-throw percentage allowed is
+      ${pct(rel.ft.rel.def, 0)} signal</b>, which is to say almost none: you cannot defend a free
+      throw, and a team whose opponents shot badly from the line was lucky, not good. <b>Three-point
+      percentage allowed is ${pct(rel.p3.rel.def, 0)}</b>, the single most abused stat in bracket
+      analysis. Meanwhile <b>how often a team shoots threes is ${pct(rel.tpr.rel.off, 0)} signal</b>,
+      because that is a decision, not an outcome. Nobody told the model this. It measured it.</p>
+      <div id="relTable"></div>
+    </section>
+
+    <section class="card">
+      <h2>The engine</h2>
+      <p class="note">The simulation core is carried over unchanged from Hardwood, a possession
+      engine that was tuned by hand over a long time and whose internal probability tables are not
+      something to casually re-derive. It runs a game clock, tracks shot clock and fouls and
+      bonus, handles and-ones and one-and-ones, rebounds every miss, and plays overtime until
+      somebody wins. Locker Room pins that core and makes exactly <b>two</b> additions, both because
+      the core was built to simulate hypothetical teams rather than real ones.</p>
+      <ol class="note bullets">
+        <li><b>Pace.</b> The core engine's possession count is effectively fixed near
+        70 regardless of input, because its clock constants are hard-coded. Real teams run
+        anywhere from about 60 to 76 possessions. So the engine's time-per-event table is scaled by
+        <code>reference pace ÷ matchup pace</code>, which makes realised possessions land on the
+        requested number within a tenth. Fast teams now actually play fast.</li>
+        <li><b>Shot selection.</b> The core takes a league-constant share of its shots from three,
+        so every team in it shot about ${pct(C.league.tpr, 0)} of its attempts from deep. Real teams
+        range from roughly 25% to 52%. That column is now per-team, and mapped onto the engine's
+        internal scale by fitting a straight line through five measured probes
+        (<code>r.m.s. error ${f1(C.z3.rms)}</code> on a scale of thousands).</li>
+      </ol>
+      <p class="note">Both extensions live in <code>js/engine-lr.js</code> so the pinned core in
+      <code>js/engine.js</code> stays byte-comparable, and there is a test that fails if the core's
+      output drifts. Being able to say exactly what was changed is the whole reason it was done this
+      way.</p>
+    </section>
+
+    <section class="card">
+      <h2>Calibration, and one thing that went badly wrong</h2>
+      <p class="note">Nine engine inputs are solved by a damped fixed-point loop until the simulated
+      league matches the real league. The first attempt diverged spectacularly, with simulated
+      scoring swinging from 59 to 82 points a game while steals and turnovers collapsed to nothing.
+      The cause was embarrassing and worth writing down: the inputs had been <i>assumed</i> to
+      control the outputs that share their names.</p>
+      <p class="note">They do not. A sensitivity matrix was measured
+      (<code>tools/jacobian.mjs</code>) and it turns out effective field-goal percentage, offensive
+      rebound rate, and points per possession are <b>emergent</b> in this engine. Pushing on them
+      directly does almost nothing, because they are consequences of shot mix, shooting rates and
+      rebounding, not knobs. Calibration now only turns the knobs the matrix says are actually
+      diagonal, and lets the rest fall out.</p>
+      <div id="knobs"></div>
+      <p class="note">The nine tuned inputs land within 0.1% of the real league. The untuned
+      consequences come out at ${sgn(C.check.pts.pctErr, 2)}% on points,
+      ${sgn(C.check.ppp.pctErr, 2)}% on points per possession and
+      ${sgn(C.check.efg.pctErr, 2)}% on effective field-goal percentage, which is as close to free
+      as this gets. The two that are still wrong are on the
+      <a href="accuracy.html">accuracy page</a>, where they belong.</p>
+    </section>
+
+    <section class="card">
+      <h2>What one simulation actually does</h2>
+      <p class="note">A possession picks a shot type from the offence's shot mix, resolves a turnover
+      or steal first, then a foul, then the attempt, then the rebound, then runs the clock forward
+      by a sampled amount. The matchup's rates are not either team's rates: each stat is blended
+      from one team's offence and the other's defence relative to league average, so a great offence
+      against a great defence produces something in between instead of whichever number was listed
+      first.</p>
+      <p class="note">The site runs 40,000 of those games and keeps the whole distribution, not
+      just the average. That is the actual product. A projected margin is one number and a rating
+      model will give you one about as well. What a rating model cannot give you is how often this
+      specific game goes to overtime, how the win probability moves if the underdog hits
+      14 threes, or what the spread of final margins looks like when one team is volatile and the
+      other is metronomic. The standard error on a win probability from 40,000 games is about
+      0.25 percentage points, so the number is stable enough to quote.</p>
+    </section>
+
+    <section class="card">
+      <h2>Honest limits</h2>
+      <ul class="note bullets">
+        <li>It is a <b>season-to-date box-score model</b>. No lineups, no injuries, no rest, no
+        travel, no coaching. A team missing its leading scorer is rated as if he plays.</li>
+        <li>It does not know about rivalry, revenge, a 9 p.m. tip in a half-empty gym, or a team
+        that has quit on its season.</li>
+        <li>Early in a year the ratings are blended toward the previous season and they move a lot.
+        The live ${esc(idx.current)} numbers should be treated as provisional until teams have
+        played twenty-odd games.</li>
+        <li>Tested accuracy is ${pct(A.models.engine.acc)} on
+        ${A.n.toLocaleString()} out-of-sample games. On games it calls close it is
+        ${pct(A.slices.find((s) => /close/i.test(s.name))?.acc ?? NaN)}, barely better than a coin
+        flip, because those games are close. Anyone promising much more than this is selling
+        something.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>Data, and being a good guest</h2>
+      <p class="note">All of it comes from ESPN's public endpoints, fetched once into
+      <code>data/raw/</code> and never hit live from your browser, so loading this site makes no
+      request to ESPN at all. Logos are downloaded and shrunk locally rather than hotlinked, which
+      means visiting this page does not leak your IP address to a third party. Team names, marks and
+      colours belong to their schools and are used only to identify teams.</p>
+      <p class="note">The fetchers back off and retry rather than hammering, and run incrementally
+      so a rebuild re-fetches only what is new. The pipeline is
+      <code>tools/fetch_season.mjs</code> &rarr; <code>tools/fetch_boxscores.mjs</code> &rarr;
+      <code>tools/aggregate.mjs</code> &rarr; <code>tools/calibrate.mjs</code> &rarr;
+      <code>tools/backtest.mjs</code> &rarr; <code>tools/build_site_data.mjs</code>.</p>
+    </section>
+  `;
+
+  barRows(out.querySelector("#rel"), relRows.map(([label, v, k, side]) => ({
+    label, value: v, k, side,
+  })), {
+    width: 620, labelW: 230, max: 1, rowH: 25,
+    colorOf: (d) => (d.value < 0.35 ? "var(--series-2)" : d.value < 0.6 ? "var(--series-4)" : "var(--series-3)"),
+    fmt: (v) => pct(v, 0),
+    aria: "Share of each statistic that is real repeatable skill rather than luck",
+  });
+  out.querySelector("#rel").insertAdjacentHTML("afterend", `
+    <div class="legend">
+      <span><i class="swatch" style="background:var(--series-2)"></i>mostly luck (under 35%)</span>
+      <span><i class="swatch" style="background:var(--series-4)"></i>mixed</span>
+      <span><i class="swatch" style="background:var(--series-3)"></i>mostly skill (over 60%)</span>
+    </div>`);
+  out.querySelector("#relTable").innerHTML = tableFold(
+    relRows.map(([label, v]) => [label, pct(v, 1)]),
+    { head: ["Statistic", "Share that is real skill"], caption: "Show every reliability number" },
+  );
+
+  const NICE = {
+    tempo: "possessions per game", p2: "2-point %", p3: "3-point %", ft: "free-throw %",
+    to: "turnovers", st: "steals", ftr: "free-throw rate", tpr: "3-point attempt share",
+    or: "offensive rebounds",
+  };
+  const tuned = Object.entries(C.check).filter(([, v]) => v.tuned);
+  const untuned = Object.entries(C.check).filter(([, v]) => !v.tuned);
+  out.querySelector("#knobs").innerHTML = `
+    <div class="tablewrap">
+      <table><thead><tr><th>Engine input</th><th class="num">Real league</th><th class="num">Simulated</th><th class="num">Error</th><th>Tuned?</th></tr></thead>
+      <tbody>
+        ${tuned.map(([k, v]) => knobRow(k, v, NICE, true)).join("")}
+        ${untuned.map(([k, v]) => knobRow(k, v, NICE, false)).join("")}
+      </tbody></table>
+    </div>`;
+}
+
+function knobRow(k, v, NICE, tuned) {
+  const big = Math.abs(v.pctErr) > 2;
+  return `<tr><td>${esc(NICE[k] || k)}</td>
+    <td class="num">${fmtStat(k, v.real)}</td>
+    <td class="num">${fmtStat(k, v.sim)}</td>
+    <td class="num"><span class="pill ${big ? "bad" : "good"}">${sgn(v.pctErr, 2)}%</span></td>
+    <td class="${tuned ? "" : "dim"}">${tuned ? "yes" : "emergent"}</td></tr>`;
+}
+
+function fmtStat(k, v) {
+  if (k === "tpr" || k === "ftr" || k === "orb") return pct(v, 1);
+  if (k === "ppp") return f2(v);
+  return f1(v);
+}

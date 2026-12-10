@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rankings &middot; Locker Room</title>
+<meta name="description" content="Opponent-adjusted ratings and efficiency numbers for all 365 Division I teams.">
+<link rel="icon" href="assets/favicon.svg">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<main class="wrap" id="main">
+  <h1>Rankings</h1>
+  <p class="sub">Every Division I team, rated by points better than an average team on a neutral
+  floor. Every number is opponent-adjusted: beating a top-10 side counts for more than beating
+  the 340th, and a team is trusted in proportion to how much it has played. Click a column to sort.</p>
+  <div class="filters">
+    <label class="field">Search<input id="q" placeholder="Team name" size="18"></label>
+    <label class="field">Conference<select id="conf"><option value="">All</option></select></label>
+    <label class="field">Show<select id="cols">
+      <option value="core">Ratings</option>
+      <option value="off">Offence</option>
+      <option value="def">Defence</option>
+      <option value="style">Style</option>
+    </select></label>
+    <span class="dim tiny" id="meta"></span>
+  </div>
+  <div class="card"><div class="tablewrap"><table class="sticky-head" id="tbl"><thead></thead><tbody></tbody></table></div></div>
+</main>
+<script type="module" src="js/pages/rankings.js"></script>
+</body>
+</html>

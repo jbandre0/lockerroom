@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Locker Room &middot; college basketball simulation</title>
+<meta name="description" content="Simulate any college basketball matchup 40,000 times from real ESPN box scores. Win probabilities, margin and total distributions, and measured out-of-sample accuracy.">
+<link rel="icon" href="assets/favicon.svg">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<main class="wrap" id="main">
+  <div id="hero"></div>
+  <div class="main-2">
+    <div>
+      <div class="card">
+        <div class="spread" style="margin-bottom:10px">
+          <h2 style="margin:0">Coming up</h2>
+          <span class="dim tiny" id="upMeta"></span>
+        </div>
+        <div id="upcoming"></div>
+      </div>
+      <div class="card">
+        <div class="spread" style="margin-bottom:10px">
+          <h2 style="margin:0">Latest results</h2>
+          <span class="dim tiny">model's call vs what happened</span>
+        </div>
+        <div id="recent"></div>
+      </div>
+    </div>
+    <div>
+      <div class="card">
+        <div class="spread" style="margin-bottom:10px">
+          <h2 style="margin:0">Top 25</h2>
+          <a href="rankings.html" class="tiny">All 365 &rarr;</a>
+        </div>
+        <div id="top25"></div>
+      </div>
+      <div class="card" id="quick">
+        <h2>Quick matchup</h2>
+        <label class="field" style="margin-bottom:8px">Team A<input id="qa" placeholder="Search a team"></label>
+        <label class="field" style="margin-bottom:10px">Team B<input id="qb" placeholder="Search a team"></label>
+        <button class="primary" id="qgo" style="width:100%">Simulate 40,000 games</button>
+      </div>
+      <div class="card" id="healthCard"></div>
+    </div>
+  </div>
+</main>
+<script type="module" src="js/pages/home.js"></script>
+</body>
+</html>

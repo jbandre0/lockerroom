@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Matchup &middot; Locker Room</title>
+<meta name="description" content="Simulate any college basketball matchup 40,000 times: win probability, margin and total distributions, spread and total odds, and which stat lines decide the game.">
+<link rel="icon" href="assets/favicon.svg">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<main class="wrap" id="main">
+  <h1>Matchup</h1>
+  <p class="sub">Pick two teams and a floor. The model plays the game 40,000 times, possession by
+  possession, and reports the whole distribution rather than one number. Everything below describes
+  that simulated set; how close it lands on real games is on the <a href="accuracy.html">Accuracy</a> page.</p>
+
+  <div class="card">
+    <div class="filters">
+      <label class="field">Team A
+        <input id="teamA" placeholder="Search a team" size="26">
+      </label>
+      <label class="field">Team B
+        <input id="teamB" placeholder="Search a team" size="26">
+      </label>
+      <label class="field">Floor
+        <select id="venue">
+          <option value="neutral">Neutral (tournament)</option>
+          <option value="A_home">A at home</option>
+          <option value="B_home">B at home</option>
+        </select>
+      </label>
+      <label class="field">Games
+        <select id="nsims">
+          <option value="40000" selected>40,000</option>
+          <option value="10000">10,000 (quick)</option>
+          <option value="100000">100,000 (slow)</option>
+        </select>
+      </label>
+      <button class="primary" id="run">Simulate</button>
+      <button id="swap" title="Swap the two teams">Swap</button>
+      <span id="status" class="muted tiny"></span>
+    </div>
+    <div id="picked"></div>
+  </div>
+
+  <div id="out"></div>
+</main>
+
+<script type="module" src="js/pages/matchup.js"></script>
+</body>
+</html>

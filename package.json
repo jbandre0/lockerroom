@@ -1,0 +1,19 @@
+{
+  "name": "lockerroom",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A possession-level simulation of real college basketball, built from public ESPN box scores.",
+  "scripts": {
+    "lint": "node tools/lint_hoisting.mjs",
+    "test": "node tools/lint_hoisting.mjs && node --test tests/*.test.mjs",
+    "serve": "python3 -m http.server 8000",
+    "fetch": "node tools/fetch_season.mjs && node tools/fetch_boxscores.mjs",
+    "build": "node tools/aggregate.mjs && node tools/build_site_data.mjs",
+    "calibrate": "node tools/calibrate.mjs",
+    "backtest": "node tools/backtest.mjs",
+    "endgame": "node tools/endgame.mjs",
+    "predict": "node tools/predict.mjs"
+  },
+  "engines": { "node": ">=22" }
+}
