@@ -104,8 +104,10 @@ function render(C, A, idx, S) {
       engine that was tuned by hand over a long time and whose internal probability tables are not
       something to casually re-derive. It runs a game clock, tracks shot clock and fouls and
       bonus, handles and-ones and one-and-ones, rebounds every miss, and plays overtime until
-      somebody wins. Locker Room pins that core and makes exactly <b>two</b> additions, both because
-      the core was built to simulate hypothetical teams rather than real ones.</p>
+      somebody wins. Locker Room pins that core and makes exactly <b>five</b> additions. The first
+      two are there because the core was built to simulate hypothetical teams rather than real
+      ones; the last three were added after measuring what it gets wrong, and each one has a tool
+      in this repository that measures it.</p>
       <ol class="note bullets">
         <li><b>Pace.</b> The core engine's possession count is effectively fixed near
         70 regardless of input, because its clock constants are hard-coded. Real teams run
@@ -117,11 +119,33 @@ function render(C, A, idx, S) {
         range from roughly 25% to 52%. That column is now per-team, and mapped onto the engine's
         internal scale by fitting a straight line through five measured probes
         (<code>r.m.s. error ${f1(C.z3.rms)}</code> on a scale of thousands).</li>
+        <li><b>The end of a close game.</b> The core runs the clock at 0:12 the way it runs it at
+        12:00. Real basketball does not: a trailing team fouls on purpose, a leading team milks the
+        shot clock, and a team down three shoots threes. Those three rules are now in the loop,
+        built out of pieces the core already has. A deliberate foul is the core's own two-shot free
+        throw outcome at the core's own free-throw probability, on a five-second clock instead of
+        thirteen. It closes about a third of the gap in the shape of the margin distribution, and
+        <a href="accuracy.html#endgame">the accuracy page</a> says plainly how much is left.</li>
+        <li><b>Playing to the score.</b> Teams twenty points apart stop behaving like the teams
+        they were at 0-0: the bench comes in and the two units on the floor become more alike.
+        Each possession, both sides are pulled toward the midpoint of the pair by an amount that
+        grows with the margin. This one is deliberately mild, and the reason is on the accuracy
+        page: a setting strong enough to fix the blowout rate makes the predictions worse, so it
+        is not used.</li>
+        <li><b>Team rebounds.</b> The core credits a rebounder for every miss. A real box score
+        does not, because a ball off the shooter and out of bounds, a buzzer, and every free throw
+        that is not the last of its trip all end in a team rebound credited to nobody. Measured on
+        2025-26, real box scores credit 1.077 rebounds per field-goal miss and the core credited
+        1.162, all of the excess on the defensive glass. That share is now reported as team
+        rebounds, which puts defensive rebounds and the offensive rebound rate both on the real
+        numbers. It is a counting convention, not a probability: no possession changed.</li>
       </ol>
-      <p class="note">Both extensions live in <code>js/engine-lr.js</code> so the pinned core in
+      <p class="note">All five extensions live in <code>js/engine-lr.js</code> so the pinned core in
       <code>js/engine.js</code> stays byte-comparable, and there is a test that fails if the core's
-      output drifts. Being able to say exactly what was changed is the whole reason it was done this
-      way.</p>
+      output drifts. Every one of them can be switched off, and
+      <code>tests/engine-lr.test.mjs</code> runs each matchup twice to assert both what the core
+      does without it and what it changes. Being able to say exactly what was changed is the whole
+      reason it was done this way.</p>
     </section>
 
     <section class="card">

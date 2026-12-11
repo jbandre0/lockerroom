@@ -5,7 +5,7 @@
 //
 // This page exists to make the model falsifiable. If a number here is bad, it says so.
 
-import { accuracy, calibration, endgame, index, fail } from "../data.js";
+import { accuracy, calibration, endgame, dispersion, separation, index, fail } from "../data.js";
 import { shell, pct, f1, f2, sgn, esc, lineChart, barRows, tableFold, el } from "../ui.js";
 
 /** Brier scores read better without the leading zero: .198, not 0.198. */
@@ -17,12 +17,14 @@ const out = document.getElementById("out");
 try {
   const [A, C, idx] = await Promise.all([accuracy(), calibration(), index()]);
   const E = await endgame().catch(() => null);
-  render(A, C, idx, E);
+  const D = await dispersion().catch(() => null);
+  const P = await separation().catch(() => null);
+  render(A, C, idx, E, D, P);
 } catch (e) {
   fail(out, e);
 }
 
-function render(A, C, idx, EG) {
+function render(A, C, idx, EG, D, P) {
   const E = A.models.engine, R = A.models.ratingOnly, H = A.models.homeAlways;
   const season = idx.seasons.find((s) => String(s.season) === String(A.season));
 
@@ -130,12 +132,23 @@ function render(A, C, idx, EG) {
       exactly the way it runs it at 12:00. It has no idea the game is nearly over.</p>
       <div id="eg"></div>
       <div id="egTable"></div>
-      <p class="note">What that costs: <b>overtime is understated</b>, so the overtime figure on a
-      matchup page is roughly half of what it should be, and margins of exactly one or two points
-      are slightly too common while three to five are too rare. What it does <i>not</i> cost is the
-      win probability, because the misallocation is close to symmetric. Modelling the endgame is
-      the single biggest improvement left in this thing, and until somebody does it this section
-      stays here.</p>
+      <p class="note"><b>Since this was written, three of those rules were added</b>, and they are
+      in <code>js/engine-lr.js</code>: a trailing defence fouls on purpose inside the last few
+      seconds, a leader runs the clock out, and a team down three or more shoots threes. All three
+      are built out of pieces the core already had, so no probability was retuned. They close
+      about a third of the gap. Counted against the real league, three-to-five-point finishes
+      outnumber one-and-two-point finishes
+      ${EG ? `${f2(EG.bands[1].real / EG.bands[0].real)} to one in reality,
+      ${f2(EG.bands[1].noLate / EG.bands[0].noLate)} to one from the bare core and
+      ${f2(EG.bands[1].sim / EG.bands[0].sim)} to one with the rules in` : "1.89 to one in reality against 1.58 with the rules in"}.
+      The rest of the gap is still here, and the reason is in the next section: it is not the
+      endgame, it is how much randomness the engine puts in a whole game.</p>
+      <p class="note">Overtime is still understated. How badly is <b>not measurable from the data
+      on file</b>: ESPN's scoreboard feed carries final scores, not periods, so this page cannot
+      tell you the real overtime rate and will not guess one. The simulated rate is
+      ${EG ? pct(EG.simOvertimeRate, 2) : "about 2.4%"}, up from
+      ${EG ? pct(EG.simOvertimeRateNoLate, 2) : "about 2.3%"} before the rules went in, and both
+      look low against the published Division I figure of roughly six per cent.</p>
     </section>
 
     <section class="card warnbox">
@@ -143,22 +156,62 @@ function render(A, C, idx, EG) {
       <p class="note">Found by comparing 40,000 simulated games against the real league, not by
       hoping. These are live defects, not historical notes.</p>
       <ul class="note bullets">
-        <li><b>Rebounds are mis-split.</b> The engine hands every missed shot to a rebounder, but
-        real box scores lose 5&ndash;7% of misses to team rebounds and dead balls. Offensive rebounds
-        come out ${sgn(C.check.orb.pctErr)}% and defensive rebounds ${sgn(C.check.dr.pctErr)}% off the
-        real league. Scoring is corrected for this; the rebound columns themselves are not.</li>
-        <li><b>Steals are over-differentiated.</b> Simulated teams spread
-        ${f2(C.spread.st.sdSim)} steals per game around the mean when real teams spread
-        ${f2(C.spread.st.sdReal)}. Steal-heavy teams look more distinctive in here than they are.</li>
-        <li><b>Three-point and free-throw percentage are under-differentiated.</b> Simulated spread
-        is ${pct(C.spread.p3.sdSim / C.spread.p3.sdReal - 1, 0)} and
-        ${pct(C.spread.ft.sdSim / C.spread.ft.sdReal - 1, 0)} against real spread. The engine pulls
-        shooters toward the league mean more than reality does. This is partly correct, since most
-        measured shooting spread is luck, and partly an error.</li>
-        <li><b>It produces too many blowouts.</b> Simulated margins spread wider than real ones:
+        <li><b>The engine invents randomness.</b> This is the big one, and it is the cause of the
+        blowouts, the missing single-digit games and most of what is left of the endgame gap.
+        Replay the season and regress each real margin on the engine's expected margin:
+        <code>tools/separation.mjs</code> puts the slope at ${P ? f2(P.slope) : "1.01"}, which
+        means the engine places teams almost exactly the right distance apart. But real results
+        land ${P ? f1(P.residSd) : "11.6"} points either side of that expectation and the engine's
+        own simulations land ${P ? f1(P.engineSd) : "13.3"} points either side, so it puts
+        <b>${P ? pct(P.excessNoise, 0) : "15%"} more randomness</b> into a game than basketball
+        has. Independent possessions have no way to know the game is over. A reversion rule that
+        pulls the two sides together as the margin grows is in the engine, but only mildly: set
+        strong enough to fix the margin histogram it drags the slope from 0.99 to 1.39, which is a
+        worse model with a prettier chart. The prediction wins and the chart stays wrong.</li>
+        <li><b>It produces too many blowouts</b>, which is the same defect seen from outside.
         ${EG ? `${pct(EG.bands[3].sim, 1)} of simulated games end by eleven or more against
-        ${pct(EG.bands[3].real, 1)} in reality` : "about four percentage points too many games end by eleven or more"}.
-        A projected margin is reliable; the extreme tails around it are a little too fat.</li>
+        ${pct(EG.bands[3].real, 1)} in reality.` : ""}
+        <b>This page used to say that gap was about four points. It is seven and a half.</b> The
+        tool totalled the real distribution over every game on file and the simulated one over
+        only the games with two rated teams, and the ${EG ? EG.skippedGames : 581} in the gap are
+        almost all Division I against somebody else, which is to say blowouts. Counted like for
+        like the real figure drops and the engine looks worse. Fixed in
+        <code>tools/endgame.mjs</code>.</li>
+        <li><b>Steals came out too spread out, and that part is now partly corrected.</b> The
+        engine amplified the steal spread across teams by 1.75, measured by
+        <code>tools/dispersion.mjs</code>, so simulated teams differed by 1.86 times as much as
+        real teams truly do and a steal-heavy team looked more distinctive in here than any real
+        team is. The input is now narrowed by the measured amount, which brings that to
+        ${D ? f2(D.knobs.stl.netRatio) : "1.32"}. It does not go all the way, and the reason is
+        worth stating: narrowing the input to
+        ${D ? f2(D.knobs.stl.inputRatio) : "0.61"} of true skill only moved the output to
+        ${D ? f2(D.knobs.stl.netRatio) : "1.32"}, so roughly two thirds of a steal a game of the
+        engine's spread does not come from the steal input at all. Closing the rest would mean
+        feeding it a steal column no real league resembles, which is a worse lie than the one it
+        fixes.</li>
+        <li><b>Turnovers have the same fault and are deliberately left alone.</b> The engine
+        amplifies them by ${D ? f2(D.knobs.tov.engineGain) : "1.39"}. Correcting it fixed the
+        turnover column and pushed the separation slope from 0.99 to 1.05, because turnovers
+        decide how many possessions each side gets. A better box score is not worth a worse
+        prediction, so the correction is refused by name in the tool rather than quietly
+        dropped.</li>
+        <li><b>Three-point and free-throw percentage are under-differentiated, but by less than
+        this page used to claim.</b> Comparing simulated spread against real spread is the wrong
+        test: a real team's season is its skill plus a year of luck, so the real spread is wider
+        than skill and any honest model should come out under it. Against the real spread scaled
+        down by measured reliability, three-point percentage comes out
+        ${D ? f2(D.knobs.p3.netRatio) : "0.88"} and free-throw percentage
+        ${D ? f2(D.knobs.ft.netRatio) : "0.85"} of where it should be, not the 40% and 30% short
+        this page reported. And the engine is not the culprit: it passes both through at
+        ${D ? f2(D.knobs.p3.engineGain) : "1.06"} and ${D ? f2(D.knobs.ft.engineGain) : "1.02"}.
+        The <i>inputs</i> are too narrow, which is a question about the shrinkage in
+        <code>tools/aggregate.mjs</code>, and it has not been answered.</li>
+        <li><b>Tempo is right by accident.</b> End to end the simulated spread of pace across
+        teams is ${D ? f2(D.knobs.tempo.netRatio) : "0.94"} of true skill, which looks fine. It is
+        not: the input spread is ${D ? f2(D.knobs.tempo.inputRatio) : "1.72"} times too wide and
+        the engine compresses it by ${D ? f2(D.knobs.tempo.engineGain) : "0.56"}, and the two
+        errors cancel. Two large errors that happen to cancel will not stay cancelled, and
+        <code>tools/dispersion.mjs</code> prints a warning when it sees one.</li>
         <li><b>Nothing here knows about injuries, suspensions, travel, rest, or who is actually on
         the floor.</b> It is a season-to-date box-score model. A team missing its best player is
         rated as though he is playing.</li>

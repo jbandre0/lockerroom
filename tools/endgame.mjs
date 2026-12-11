@@ -30,9 +30,15 @@ const S = read(`data/seasons/${season}.json`);
 const cal = read("data/calibration.json");
 const rows = rowsFor(S.teams, cal, { hfa: S.hfa });
 
+// Only the games the simulation actually plays. This tool used to total the real distribution
+// over every final on file and the simulated one over the subset with two rated teams, and the
+// 577 games in the gap are almost all Division I against somebody else: blowouts. That flattered
+// the engine. Counted like for like, real games finish eleven or more points apart 46.1% of the
+// time, not 50.2%, so the engine's 53.8% is nearly twice as far out as this page used to say.
+const playable = games.filter((g) => rows.get(g.home.id) && rows.get(g.away.id));
 const real = new Array(BANDS + 1).fill(0);
 let realN = 0;
-for (const g of games) {
+for (const g of playable) {
   const m = Math.abs(g.home.pts - g.away.pts);
   if (!Number.isFinite(m) || m === 0) continue;         // a real final is never a tie
   realN++;
@@ -41,13 +47,18 @@ for (const g of games) {
 
 const sim = new Array(BANDS + 1).fill(0);
 let simN = 0, otN = 0, played = 0, skipped = 0;
+skipped = games.length - playable.length;
+const noLate = new Array(BANDS + 1).fill(0);
+let noLateN = 0, noLateOt = 0;
 const rand = makeRng(4);
-for (const g of games) {
+for (const g of playable) {
   const A = rows.get(g.home.id), B = rows.get(g.away.id);
-  if (!A || !B) { skipped++; continue; }
   played++;
   const m = matchup(A, B, g.neutral ? "neutral" : "A_home");
   for (let i = 0; i < simsPer; i++) {
+    // the same matchup with the endgame rules switched off, so the page can show what they buy
+    const q = playTracked(m, rand, i % 2 ? "A" : "B", { box: false, late: false });
+    noLate[Math.min(BANDS, Math.abs(q.a - q.b))]++; noLateN++; if (q.ot) noLateOt++;
     const r = playTracked(m, rand, i % 2 ? "A" : "B", { box: false });
     const d = Math.abs(r.a - r.b);
     simN++;
@@ -70,25 +81,32 @@ const out = {
   simsPerGame: simsPer,
   skippedGames: skipped,
   simOvertimeRate: otN / simN,
+  simOvertimeRateNoLate: noLateOt / noLateN,
   margins: Array.from({ length: BANDS }, (_, i) => {
     const m = i + 1;
-    return { margin: m, real: real[m] / realN, sim: sim[m] / simN };
+    return { margin: m, real: real[m] / realN, sim: sim[m] / simN, noLate: noLate[m] / noLateN };
   }),
   bands: [
     { name: "1 or 2 points", lo: 1, hi: 2 },
     { name: "3 to 5 points", lo: 3, hi: 5 },
     { name: "6 to 10 points", lo: 6, hi: 10 },
     { name: "11 or more", lo: 11, hi: BANDS },
-  ].map((b) => ({ ...b, real: band(real, realN, b.lo, b.hi), sim: band(sim, simN, b.lo, b.hi) })),
+  ].map((b) => ({ ...b, real: band(real, realN, b.lo, b.hi), sim: band(sim, simN, b.lo, b.hi),
+                  noLate: band(noLate, noLateN, b.lo, b.hi) })),
 };
 
 fs.writeFileSync(path.join(ROOT, "data/endgame.json"), `${JSON.stringify(out, null, 1)}\n`);
 
 console.log(`${season}: ${realN.toLocaleString()} real games, ${simN.toLocaleString()} simulated`);
-console.log("margin band        real     simulated   gap");
+console.log(`(${skipped} games on file were left out of both sides: one team is not Division I)`);
+console.log("margin band        real     core    with endgame   gap now");
 for (const b of out.bands) {
   const g = (b.sim - b.real) * 100;
-  console.log(`  ${b.name.padEnd(16)} ${(b.real * 100).toFixed(2)}%   ${(b.sim * 100).toFixed(2)}%    ${g >= 0 ? "+" : "−"}${Math.abs(g).toFixed(2)}`);
+  console.log(`  ${b.name.padEnd(16)} ${(b.real * 100).toFixed(2)}%  ${(b.noLate * 100).toFixed(2)}%     ${(b.sim * 100).toFixed(2)}%        ${g >= 0 ? "+" : "\u2212"}${Math.abs(g).toFixed(2)}`);
 }
-console.log(`\nsimulated overtime rate: ${(out.simOvertimeRate * 100).toFixed(2)}%`);
+const r = (b) => b[1] / b[0];
+console.log(`\nthe shape the endgame makes: 3-5 against 1-2 is ${r([out.bands[0].real, out.bands[1].real]).toFixed(2)} in reality,`
+  + ` ${r([out.bands[0].noLate, out.bands[1].noLate]).toFixed(2)} from the core, ${r([out.bands[0].sim, out.bands[1].sim]).toFixed(2)} with the endgame rules`);
+console.log(`simulated overtime rate: ${(out.simOvertimeRateNoLate * 100).toFixed(2)}% from the core, ${(out.simOvertimeRate * 100).toFixed(2)}% with the endgame rules`);
+console.log("  (the real overtime rate is not on file: ESPN's scoreboard feed here carries final scores, not periods)");
 console.log("wrote data/endgame.json");

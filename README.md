@@ -85,17 +85,39 @@ reports the rest without touching them. `tests/model.test.mjs` fails if the two 
 
 Measured, not guessed, and all of it is on the accuracy page:
 
-- **No endgame.** The engine plays 0:12 exactly like 12:00: no intentional fouling, no clock
-  management. Real finals pile up at three to five points because a team ahead by one gets fouled;
-  the simulated distribution is nearly flat through there. Overtime comes out at about half the real
-  rate. `tools/endgame.mjs` measures the whole shape of this. **It is the biggest improvement left.**
-- **Too many blowouts.** Simulated margins spread a little wider than real ones.
-- **Rebounds are mis-split.** Every miss gets a rebounder, but real box scores lose 5-7% of misses to
-  team rebounds and dead balls. Scoring is corrected for this; the rebound columns are not.
-- **Steals are over-differentiated**, and three-point and free-throw percentage are
-  under-differentiated.
+- **The engine invents randomness. This is the biggest one left.** `tools/separation.mjs` regresses
+  every real margin on the engine's expected margin. The slope is 1.01, so the engine places teams
+  almost exactly the right distance apart; but real results land 11.6 points either side of that
+  expectation and the engine's own simulations land 13.3, so it puts about 15% more randomness into
+  a game than basketball has. That one number is the cause of the blowouts, the missing single-digit
+  games and most of what is left of the endgame gap. A reversion rule strong enough to fix the
+  margin histogram drags the slope to 1.39, so it is deliberately left mild: **the prediction wins
+  and the chart stays wrong.**
+- **Too many blowouts.** 53.6% of simulated games finish eleven or more points apart against 46.1%
+  in reality. The README and the site used to say the gap was about four points; it is seven and a
+  half. `tools/endgame.mjs` was totalling the real distribution over every game on file and the
+  simulated one over only the games with two rated teams, and the 581 in the gap are nearly all
+  Division I against somebody else. Fixed, and the engine looks worse for it.
+- **A partial endgame.** Deliberate fouling, clock management and the down-three three are now in
+  `js/engine-lr.js`. Three-to-five-point finishes outnumber one-and-two-point ones 1.89 to one in
+  reality, 1.40 from the bare core and 1.58 with the rules in, so about a third of the gap closed.
+  Overtime is still low, and how low is **not measurable here**: the scoreboard feed carries final
+  scores, not periods.
+- **Turnover spread is 1.38x too wide and is left alone on purpose.** Correcting it fixed the
+  turnover column and pushed the separation slope from 0.99 to 1.05. `tools/dispersion.mjs` refuses
+  the correction by name rather than letting somebody drop it quietly.
+- **Three-point, free-throw and free-throw-rate inputs are 13-18% too narrow.** The engine passes
+  them through faithfully (1.03 to 1.08), so this is over-shrinkage in `tools/aggregate.mjs`, not an
+  engine fault. Unanswered.
+- **Tempo is right by accident.** End to end it comes out at 0.95 of true skill, which looks fine;
+  the input is 1.72x too wide and the engine compresses it by 0.55, and the two cancel.
 - **It knows nothing about injuries, lineups, rest or travel.** A team missing its best player is
   rated as though he is playing.
+
+Fixed since the first build: rebounds were mis-split (the core credited a rebounder for every miss;
+8.1% of defensive rebounds are now reported as team rebounds, which puts both the defensive rebound
+count and the offensive rebound rate on the real numbers), and the steal spread was 1.86x too wide
+(now 1.32x).
 
 ## Running it
 
@@ -145,6 +167,21 @@ node tools/calibrate.mjs 2026
 
 ```bash
 node tools/backtest.mjs 2026
+```
+
+The three tools that measure what the engine gets wrong. None of them changes anything unless you
+pass `--write`:
+
+```bash
+node tools/separation.mjs 2026
+```
+
+```bash
+node tools/dispersion.mjs 2026
+```
+
+```bash
+node tools/endgame.mjs 2026
 ```
 
 ```bash

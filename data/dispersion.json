@@ -1,0 +1,85 @@
+{
+ "season": "2026",
+ "built": "2026-12-11T06:20:59.763Z",
+ "sims": 6,
+ "games": 5737,
+ "knobs": {
+  "tempo": {
+   "sdInput": 3.9307060922578336,
+   "sdTrue": 2.2874356734924217,
+   "sdSim": 2.1765593776019694,
+   "inputRatio": 1.7183897837251492,
+   "engineGain": 0.5537324151223257,
+   "netRatio": 0.9515281250636578,
+   "mu": 69.11309912181186,
+   "correctable": false,
+   "verdict": "input too wide"
+  },
+  "p2": {
+   "sdInput": 3.8833949323399977,
+   "sdTrue": 3.3572288718308627,
+   "sdSim": 3.2438749469817134,
+   "inputRatio": 1.1567263003496662,
+   "engineGain": 0.8353193541989478,
+   "netRatio": 0.9662358661930214,
+   "mu": 51.57305564087845,
+   "correctable": false,
+   "verdict": "input too wide"
+  },
+  "p3": {
+   "sdInput": 1.4499984683983027,
+   "sdTrue": 1.757853689303628,
+   "sdSim": 1.5732146064034849,
+   "inputRatio": 0.8248686891414257,
+   "engineGain": 1.0849767366591008,
+   "netRatio": 0.8949633385169343,
+   "mu": 33.71961573076586,
+   "correctable": false,
+   "verdict": "input too narrow"
+  },
+  "ft": {
+   "sdInput": 2.3532476636490522,
+   "sdTrue": 2.8051050693090627,
+   "sdSim": 2.4267245176019934,
+   "inputRatio": 0.8389160496682182,
+   "engineGain": 1.0312235958364895,
+   "netRatio": 0.865110025343803,
+   "mu": 72.41916973234996,
+   "correctable": false,
+   "verdict": "input too narrow"
+  },
+  "tov": {
+   "sdInput": 1.272448384119914,
+   "sdTrue": 1.2525465115239687,
+   "sdSim": 1.7572080722835774,
+   "inputRatio": 1.0158891285974927,
+   "engineGain": 1.3809660919951159,
+   "netRatio": 1.4029084398196032,
+   "mu": 11.698856927545396,
+   "correctable": false,
+   "verdict": "engine amplifies, correction refused"
+  },
+  "stl": {
+   "sdInput": 0.6611618010331115,
+   "sdTrue": 1.0900184461501565,
+   "sdSim": 1.4387514246639295,
+   "inputRatio": 0.6065601948006232,
+   "engineGain": 2.1760958095518825,
+   "netRatio": 1.3199330981466095,
+   "mu": 6.278433866332709,
+   "correctable": false,
+   "verdict": "input too narrow"
+  },
+  "ftr": {
+   "sdInput": 0.035731375781222596,
+   "sdTrue": 0.04115925373618825,
+   "sdSim": 0.02947488828744765,
+   "inputRatio": 0.8681249667509563,
+   "engineGain": 0.8249021383312414,
+   "netRatio": 0.7161181414116017,
+   "mu": 0.3626955105228049,
+   "correctable": false,
+   "verdict": "input too narrow"
+  }
+ }
+}

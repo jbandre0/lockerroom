@@ -133,20 +133,44 @@ test("the exact solution and the whole-tournament run agree", () => {
 });
 
 test("a better team is never given worse odds", () => {
-  // Within a seed line every team faces a comparable draw, so the stronger one should come out
-  // ahead. Across seed lines the draw differs and this would not be a fair test.
-  for (let seed = 1; seed <= 8; seed++) {
-    const line = keys.filter((k) => R.mc.seedOf[k] === seed && R.reach[k][0] === 0)
-      .sort((a, b) => ratings[b] - ratings[a]);
-    if (line.length < 2) continue;
-    const best = line[0], worstTeam = line[line.length - 1];
-    assert.ok(R.reach[best][5] > R.reach[worstTeam][5] * 0.6,
-      `on the ${seed} line, the best team (${best}) should not be far behind the weakest (${worstTeam}) for the Final Four`);
+  // This test used to compare the best and worst team on a seed line, on the theory that a seed
+  // line faces a comparable draw. It does not. The four 7 seeds sit in four different regions
+  // behind four different 2 seeds, and on the 2026-27 field Arkansas was 0.8 rating points worse
+  // than Texas A&M and three times as likely to reach the Final Four, because the 2 seed in its
+  // way was the weakest of the four. That is the bracket working, not the model failing, and the
+  // old assertion was passing on luck. What follows holds whatever the draw is.
+
+  // 1. Across the field, better teams have better odds. Spearman, because the relationship is
+  //    strongly curved: the odds fall away far faster than the ratings do.
+  const direct = keys.filter((k) => R.reach[k][0] === 0);
+  const rank = (arr, val) => arr.map((x, i) => [x, i]).sort((a, b) => b[0] - a[0])
+    .reduce((m, [, i], r) => (m.set(i, r), m), new Map());
+  const rs = direct.map((k) => ratings[k]), f4 = direct.map((k) => R.reach[k][5]);
+  const rr = rank(rs), fr = rank(f4);
+  const n = direct.length;
+  let d2 = 0;
+  for (let i = 0; i < n; i++) d2 += (rr.get(i) - fr.get(i)) ** 2;
+  const rho = 1 - (6 * d2) / (n * (n * n - 1));
+  assert.ok(rho > 0.85, `rating and Final Four odds should move together across the field (rho ${rho.toFixed(3)})`);
+
+  // 2. Inside one region the draw IS shared, so there the ordering must be strict at the top: the
+  //    1 seed is the likeliest team in its own region to come out of it.
+  for (const region of REGIONS) {
+    const here = direct.filter((k) => R.mc.regionOf?.[k] === region);
+    if (here.length < 8) continue;
+    const one = here.find((k) => R.mc.seedOf[k] === 1);
+    if (!one) continue;
+    for (const k of here) {
+      if (k === one) continue;
+      assert.ok(R.reach[one][5] >= R.reach[k][5],
+        `in the ${region}, the 1 seed (${one}) should be the likeliest to reach the Final Four, not ${k}`);
+    }
   }
-  // and the overall favourite should be among the top few by rating
+
+  // 3. And the overall favourite should be among the top few by rating.
   const fav = keys.slice().sort((a, b) => R.reach[b][7] - R.reach[a][7])[0];
-  const rank = byRating.findIndex((t) => t.slug === fav);
-  assert.ok(rank >= 0 && rank < 8, `the favourite (${fav}) is only the ${rank + 1}th best team by rating`);
+  const fr2 = byRating.findIndex((t) => t.slug === fav);
+  assert.ok(fr2 >= 0 && fr2 < 8, `the favourite (${fav}) is only the ${fr2 + 1}th best team by rating`);
 });
 
 test("the field-level numbers are self-consistent", () => {

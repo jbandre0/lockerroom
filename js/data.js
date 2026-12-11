@@ -31,6 +31,8 @@ export async function season(id) {
 export const calibration = () => getJSON("data/calibration.json");
 export const accuracy = () => getJSON("data/accuracy.json");
 export const endgame = () => getJSON("data/endgame.json");
+export const dispersion = () => getJSON("data/dispersion.json");
+export const separation = () => getJSON("data/separation.json");
 export const schedule = (id) => getJSON(`data/seasons/${id}-schedule.json`);
 
 /** The current season's teams plus everything a page usually wants in one go. */
