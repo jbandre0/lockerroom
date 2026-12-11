@@ -3,23 +3,21 @@
 # The site is static: no build step, so "building" is just uploading the repository. The tests run
 # first and a failure stops the deploy, because the engine parity pin and the calibration checks are
 # the only things standing between a bad edit and a site that quietly predicts nonsense.
+#
+# No branch name appears anywhere in here on purpose. Tests run on every push, and the deploy fires
+# only from whatever branch the repository currently calls its default. Rename the default branch,
+# or work on a different one, and this keeps working with no edit.
 
 name: Test and deploy
 
 on:
   push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
   pages: write
   id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: false
 
 jobs:
   test:
@@ -33,8 +31,13 @@ jobs:
 
   deploy:
     needs: test
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
+    # Pages allows one deploy at a time, so this is serialised here rather than across the whole
+    # workflow: a push to a side branch should still be free to run its tests immediately.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
