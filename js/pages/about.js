@@ -188,6 +188,31 @@ function render(C, A, idx, S) {
     </section>
 
     <section class="card">
+      <h2>How the tournament field is picked</h2>
+      <p class="note">The bracket page does not take the best 76 teams. That is not what a
+      tournament is. Every Division I conference sends its conference tournament champion whatever
+      its record, which is 32 of the places, and most of those teams would never be picked on
+      merit. A field chosen purely on rating has eleven teams from one league in it and no 16 seeds
+      worth the name, and it answers a question nobody is asking.</p>
+      <p class="note">So the page gives each conference an automatic bid, fills the rest from the
+      best teams left over, orders the whole field on a seed list, and snakes it into four regions
+      with a pass that keeps a conference's first three teams apart. The play-in round is built the
+      way the real one is: the weakest automatic qualifiers play each other at the bottom of the
+      bracket, the last at-large teams in play each other much further up, and the two halves never
+      meet. On this season's numbers that puts four 15 seeds and eight 16 seeds into the automatic
+      half, which is the structure the NCAA published.</p>
+      <p class="note">The default is the <b>76-team format</b> the men's and women's committees
+      adopted on 7 May 2026, in force from this season: 32 automatic bids, 44 at-large, 52 teams
+      straight into the round of 64, and 24 in a 12-game Opening Round at Dayton and Wichita. The
+      68-team format that ran from 2011 to 2026 is in the dropdown.</p>
+      <p class="note warnbox">The one thing this cannot know is who actually wins a conference
+      tournament in March, which is a different question from who is best. Each automatic bid
+      defaults to its conference's highest-rated team, and across 32 conferences that default will
+      be wrong more often than it is right. Every bid is a dropdown, and changing one re-seeds the
+      whole field around it.</p>
+    </section>
+
+    <section class="card">
       <h2>Honest limits</h2>
       <ul class="note bullets">
         <li>It is a <b>season-to-date box-score model</b>. No lineups, no injuries, no rest, no

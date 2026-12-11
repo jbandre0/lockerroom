@@ -4,7 +4,7 @@ import { shell, teamChip, teamPicker, wireRowLinks, pct, f1, sgn, esc, ord } fro
 import { bootstrap, accuracy, fail } from "../data.js";
 
 shell({ page: "index.html" });
-const $ = (s) => document.querySelector(s);
+function $(s) { return document.querySelector(s); }
 
 try {
   const { idx, id, S } = await bootstrap();

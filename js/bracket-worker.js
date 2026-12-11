@@ -2,7 +2,7 @@
 //
 // HOW THIS WORKS, because the method matters more than the output.
 //
-// A 68-team bracket has about 2,000 matchups that could possibly happen: 32 first-round games, but
+// A 76-team bracket has about 2,400 matchups that could possibly happen: 32 first-round games, but
 // also 1,024 different national finals, because any team from the top half can meet any team from
 // the bottom half. Simulating every one of those at full depth would be a waste, because almost
 // all of them are nearly impossible. A 16 seed meeting a 15 seed in the final is a real bracket
@@ -10,7 +10,7 @@
 //
 // So the work is allocated, not spread evenly:
 //
-//   1. Build the bracket tree, including the First Four play-in games.
+//   1. Build the bracket tree, including the play-in games.
 //   2. Estimate every matchup's chance of HAPPENING with a cheap rating curve, and propagate that
 //      through the tree. This is only used to decide where to spend simulations. It never enters
 //      the answer, so it cannot bias it; it only decides which matchups get measured precisely.
@@ -30,7 +30,7 @@ import { matchup, playTracked, makeRng } from "./engine-lr.js";
 
 // Bracket order inside a region: pair these up and the seeds meet in the right rounds.
 export const SEED_ORDER = [1, 16, 8, 9, 5, 12, 4, 13, 6, 11, 3, 14, 7, 10, 2, 15];
-export const ROUND_NAMES = ["First Four", "Round of 64", "Round of 32", "Sweet 16", "Elite Eight", "Final Four", "Final", "Champion"];
+export const ROUND_NAMES = ["Opening Round", "Round of 64", "Round of 32", "Sweet 16", "Elite Eight", "Final Four", "Final", "Champion"];
 
 // Exported so tools/ and tests/ can run the same code in Node, where `self` does not exist.
 export { run as runBracket, build as buildTree };
@@ -118,7 +118,7 @@ function run({ rows, ratings, slots, budget = 600000, minSims = 120, maxSims = 4
   for (const k of keys) {
     const row = { 0: 0 };
     for (let r = 0; r <= tree.depth; r++) row[r + 1] = won[k][r];
-    if (tree.entry[k] === 0) row[0] = 1;               // starts in the First Four
+    if (tree.entry[k] === 0) row[0] = 1;               // starts in the play-in round
     else row[1] = 1;                                   // starts in the main bracket
     reach[k] = row;
   }

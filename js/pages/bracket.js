@@ -1,26 +1,32 @@
-// The bracket page. Build a 68-team field, then get every team's odds of reaching every round.
+// The bracket page. Pick a field the way a selection committee does, then find out what happens
+// to it.
 //
-// The heavy lifting is in js/bracket-worker.js, including the explanation of why the simulations
-// are allocated rather than spread evenly. This file is the field editor and the read-out.
+// Who is in the field and where they are seeded is in js/bracket-field.js, including why the
+// automatic bids matter and what changed for 2027. The heavy lifting is in js/bracket-worker.js,
+// including why the simulations are allocated rather than spread evenly. This file is the editor
+// and the read-out.
 
 import { bootstrap, fail } from "../data.js";
 import { rowsFor } from "../model.js";
-import { SEED_ORDER, ROUND_NAMES } from "../bracket-worker.js";
+import { ROUND_NAMES } from "../bracket-worker.js";
+import { FORMATS, buildField, confOf, slotsOf, fieldProblems } from "../bracket-field.js";
 import { shell, pct, f1, f2, esc, el, teamChip, distChart, barRows, tableFold, sortable } from "../ui.js";
 
 shell({ page: "bracket.html" });
 const out = document.getElementById("out");
 
-const REGIONS = ["East", "West", "South", "Midwest"];
 // Budgets are in simulated games. A browser gets through roughly ten thousand a second, so these
-// land near the times on the labels; a fast machine beats them.
+// land near the times on the labels; a fast machine beats them. A 76-team field has a third more
+// reachable matchups than a 68-team one, so the same budget buys slightly fewer sims per matchup.
 const PRECISION = {
   quick: { label: "Quick (about 10 seconds)", budget: 110000, minSims: 40, maxSims: 1200, tournaments: 20000 },
   standard: { label: "Standard (about 30 seconds)", budget: 310000, minSims: 90, maxSims: 3000, tournaments: 40000 },
   deep: { label: "Deep (a minute or two)", budget: 900000, minSims: 200, maxSims: 8000, tournaments: 80000 },
 };
 
-let S, cal, rows, byRating, field, worker = null, running = false;
+let S, cal, rows, byRating, bySlug;
+let formatKey = "f76", champions = {}, built = null, field = null;
+let worker = null, running = false;
 
 try {
   const boot = await bootstrap();
@@ -29,77 +35,58 @@ try {
   rows = {};
   for (const t of S.teams) rows[t.slug] = rowMap.get(t.id);
   byRating = S.teams.slice().sort((a, b) => b.rating - a.rating);
-  field = autoField();
+  bySlug = new Map(S.teams.map((t) => [t.slug, t]));
+  rebuild();
   layout();
 } catch (e) {
   fail(out, e);
 }
 
 // ---- the field -------------------------------------------------------------------------------
-/** Snake-seed the top 68 by rating: 1 seeds to regions 1-4, 2 seeds back the other way. */
-function autoField() {
-  const top = byRating.slice(0, 68);
-  const lines = [];
-  for (let s = 0; s < 16; s++) {
-    const four = top.slice(s * 4, s * 4 + 4);
-    lines.push(s % 2 === 0 ? four : four.slice().reverse());
-  }
-  const extras = top.slice(64);
-  return REGIONS.map((name, r) => ({
-    name,
-    seeds: lines.map((four, i) => ({
-      seed: i + 1,
-      teams: i === 15 ? [four[r].slug, extras[r].slug] : [four[r].slug],
-    })),
-  }));
+/** Re-pick the whole field from the current format and the current set of conference champions. */
+function rebuild() {
+  built = buildField(byRating, { format: formatKey, overrides: champions });
+  field = built.regions;
 }
 
-/** 64 bracket-order slots, which is what the worker wants. */
-function slotsOf(f) {
-  const slots = [];
-  for (const region of f) {
-    for (const seed of SEED_ORDER) {
-      const line = region.seeds[seed - 1];
-      slots.push({ seed, region: region.name, teams: line.teams.slice() });
-    }
-  }
-  return slots;
-}
+function nameOf(slug) { return bySlug.get(slug)?.name || ""; }
+function shortOf(slug) { return bySlug.get(slug)?.short || bySlug.get(slug)?.name || slug; }
 
-function fieldProblems(f) {
-  const seen = new Map();
-  let missing = 0;
-  for (const region of f) {
-    for (const line of region.seeds) {
-      for (const slug of line.teams) {
-        if (!slug) { missing++; continue; }
-        seen.set(slug, (seen.get(slug) || 0) + 1);
-      }
-    }
+/** Conferences, best first, each with its teams best first. Drives the champion pickers. */
+function conferences() {
+  const m = new Map();
+  for (const t of byRating) {
+    const c = confOf(t);
+    if (!m.has(c)) m.set(c, []);
+    m.get(c).push(t);
   }
-  const dupes = [...seen].filter(([, n]) => n > 1).map(([s]) => byRating.find((t) => t.slug === s)?.short || s);
-  return { missing, dupes };
+  return [...m].sort((a, b) => b[1][0].rating - a[1][0].rating);
 }
 
 // ---- layout ----------------------------------------------------------------------------------
 function layout() {
   out.innerHTML = `
     <div class="filters">
+      <label>Format
+        <select id="fmt">${Object.values(FORMATS).map((f) =>
+          `<option value="${f.key}"${f.key === formatKey ? " selected" : ""}>${esc(f.label)}</option>`).join("")}</select>
+      </label>
       <label>Precision
         <select id="prec">${Object.entries(PRECISION).map(([k, v]) =>
           `<option value="${k}"${k === "standard" ? " selected" : ""}>${esc(v.label)}</option>`).join("")}</select>
       </label>
       <button class="primary" id="run">Run the tournament</button>
-      <button id="auto">Reset to the top 68</button>
+      <button id="auto">Re-pick the field</button>
       <span class="note" id="fieldNote"></span>
     </div>
     <div id="prog"></div>
+    <details class="card" id="selection">
+      <summary><b>How this field was picked</b> <span class="dim" id="selSum"></span></summary>
+      <div id="selBody"></div>
+    </details>
     <details class="card" id="editor" open>
-      <summary><b>The field</b> <span class="dim">&mdash; 68 teams, seeded by rating. Edit any slot.</span></summary>
-      <p class="note">Each region runs 1 through 16, and each 16 line is a First Four play-in pair,
-      which makes 68. The real First Four splits its four games between the last two automatic bids
-      and the last four at-large teams; if you know the actual pairings, type them in. Type any team
-      name into any slot, including a team that is not in the top 68.</p>
+      <summary><b>The bracket</b> <span class="dim" id="editSum"></span></summary>
+      <p class="note" id="editNote"></p>
       <div id="grid" class="bracket-grid"></div>
     </details>
     <div id="results"></div>`;
@@ -109,13 +96,76 @@ function layout() {
   dl.innerHTML = byRating.map((t) => `<option value="${esc(t.name)}"></option>`).join("");
   out.append(dl);
 
+  drawSelection();
   drawGrid();
   out.querySelector("#run").onclick = go;
-  out.querySelector("#auto").onclick = () => { field = autoField(); drawGrid(); noteField(); };
+  out.querySelector("#auto").onclick = () => { rebuild(); drawSelection(); drawGrid(); noteField(); };
+  out.querySelector("#fmt").onchange = (e) => {
+    formatKey = e.target.value;
+    rebuild();
+    layout();
+  };
   noteField();
 }
 
+/** The selection: who got an automatic bid, who got in on merit, and who just missed. */
+function drawSelection() {
+  const F = FORMATS[formatKey];
+  const games = F.size - 64;
+  const confs = conferences();
+  const inPlayIn = new Set(built.playIn.flat().map((t) => t.slug));
+  const bidRank = new Map(built.seedList.map((t, i) => [t.slug, i + 1]));
+
+  out.querySelector("#selSum").textContent =
+    `\u2014 ${built.bids.length} automatic bids, ${built.atLarge.length} at-large, `
+    + `${games} ${F.playInName} games`;
+
+  out.querySelector("#selBody").innerHTML = `
+    <p class="note">${esc(F.note)} ${esc(F.playInName === "Opening Round"
+      ? "The twelve weakest conference champions play six of those games for the 15 and 16 lines, "
+        + "and the twelve last at-large teams play the other six."
+      : "The last two automatic bids play two of those games for the 16 line, and the last four "
+        + "at-large teams play the other two.")}</p>
+    <p class="note warnbox">An automatic bid belongs to whoever wins a conference tournament in
+    March, which is a different question from who is best. Each bid below defaults to its
+    conference's highest-rated team, which is the single most likely winner and will be wrong in
+    most conferences. Change any of them and the whole field is re-seeded around your pick.</p>
+    <div class="confgrid">${confs.map(([conf, list]) => {
+      const champ = built.bids.find((t) => confOf(t) === conf);
+      return `<label class="confpick"><span class="cname">${esc(list[0].confShort || conf)}</span>
+        <select data-conf="${esc(conf)}">${list.map((t) =>
+          `<option value="${esc(t.slug)}"${t.slug === champ?.slug ? " selected" : ""}>${esc(t.short || t.name)}</option>`).join("")}</select>
+        <span class="dim seedline">${champ ? `#${bidRank.get(champ.slug)}${inPlayIn.has(champ.slug) ? " \u00b7 play-in" : ""}` : ""}</span>
+      </label>`;
+    }).join("")}</div>
+    <div class="bubble">
+      <div><h4>Last ${built.lastIn.length} in</h4><ol class="tight">${built.lastIn.map((t) =>
+        `<li>${esc(t.name)} <span class="dim">${esc(t.confShort || "")} &middot; #${bidRank.get(t.slug)}</span></li>`).join("")}</ol></div>
+      <div><h4>First ${built.firstOut.length} out</h4><ol class="tight">${built.firstOut.map((t) =>
+        `<li>${esc(t.name)} <span class="dim">${esc(t.confShort || "")}</span></li>`).join("")}</ol></div>
+    </div>`;
+
+  for (const sel of out.querySelectorAll("#selBody select[data-conf]")) {
+    sel.addEventListener("change", () => {
+      champions[sel.dataset.conf] = sel.value;
+      rebuild();
+      drawSelection();
+      drawGrid();
+      noteField();
+    });
+  }
+}
+
 function drawGrid() {
+  const F = FORMATS[formatKey];
+  const games = F.size - 64;
+  out.querySelector("#editSum").textContent =
+    `\u2014 ${F.size} teams. Edit any slot.`;
+  out.querySelector("#editNote").textContent =
+    `Each region runs 1 through 16. A line with two names is ${/^[AEIOU]/.test(F.playInName) ? "an" : "a"} `
+    + `${F.playInName} pair, and there are ${games} of them across the four regions. Type any team `
+    + `into any slot, including one the selection left out.`;
+
   const grid = out.querySelector("#grid");
   grid.innerHTML = field.map((region, r) => `
     <div class="region">
@@ -125,7 +175,7 @@ function drawGrid() {
           <span class="seedno">${line.seed}</span>
           <div class="slotins">
             ${line.teams.map((slug, j) => `<input list="all-teams" data-r="${r}" data-i="${i}" data-j="${j}"
-               value="${esc(byRating.find((t) => t.slug === slug)?.name || "")}"
+               value="${esc(nameOf(slug))}"
                aria-label="${esc(region.name)} ${line.seed} seed${line.teams.length > 1 ? `, play-in team ${j + 1}` : ""}">`).join("")}
           </div>
         </div>`).join("")}
@@ -148,14 +198,16 @@ function drawGrid() {
 }
 
 function noteField() {
-  const { missing, dupes } = fieldProblems(field);
+  const F = FORMATS[formatKey];
+  const { missing, total, dupes } = fieldProblems(field);
   const note = out.querySelector("#fieldNote");
   const run = out.querySelector("#run");
-  if (missing || dupes.length) {
-    note.innerHTML = `<span class="pill bad">${missing ? `${missing} slot${missing > 1 ? "s" : ""} empty` : ""}${missing && dupes.length ? " &middot; " : ""}${dupes.length ? `${esc(dupes.slice(0, 3).join(", "))} twice` : ""}</span>`;
+  const names = dupes.map(shortOf);
+  if (missing || names.length) {
+    note.innerHTML = `<span class="pill bad">${missing ? `${missing} slot${missing > 1 ? "s" : ""} empty` : ""}${missing && names.length ? " &middot; " : ""}${names.length ? `${esc(names.slice(0, 3).join(", "))} twice` : ""}</span>`;
     run.disabled = true;
   } else {
-    note.innerHTML = `<span class="dim">68 teams, no duplicates</span>`;
+    note.innerHTML = `<span class="dim">${total} teams, no duplicates</span>`;
     run.disabled = false;
   }
 }
@@ -247,7 +299,7 @@ function show(R, prec) {
             const t = T(k), r = R.reach[k];
             return `<tr>
               <td class="l">${teamChip(t)}</td>
-              <td class="num">${seedOf[k]}${r[0] > 0 ? '<span class="dim" title="plays in the First Four">*</span>' : ""}</td>
+              <td class="num">${seedOf[k]}${r[0] > 0 ? `<span class="dim" title="plays in the ${esc(FORMATS[formatKey].playInName)}">*</span>` : ""}</td>
               <td class="l">${esc(regionOf[k] || "")}</td>
               <td class="num">${f1(t.rating)}</td>
               ${[2, 3, 4, 5, 6, 7].map((rr) => `<td class="num" data-sort="${r[rr]}">${oddsCell(r[rr])}</td>`).join("")}
@@ -255,7 +307,7 @@ function show(R, prec) {
           }).join("")}
         </tbody></table>
       </div>
-      <p class="note">* enters through a First Four play-in game, so its odds already include
+      <p class="note">* enters through a ${esc(FORMATS[formatKey].playInName)} game, so its odds already include
       having to win that first.</p>
     </section>
 
@@ -371,7 +423,7 @@ function show(R, prec) {
   }
   const groups = [...byRound.entries()].sort((a, b) => a[0] - b[0]).map(([round, games]) => ({ round, games }));
   r1.innerHTML = groups.map((g) => `
-    <h3 class="rh">${esc(ROUND_NAMES[g.round])} <span class="dim">${g.games.length} game${g.games.length > 1 ? "s" : ""}, closest first</span></h3>
+    <h3 class="rh">${esc(roundName(g.round))} <span class="dim">${g.games.length} game${g.games.length > 1 ? "s" : ""}, closest first</span></h3>
     <div class="gamelist">
       ${g.games.slice().sort((a, b) => Math.abs(0.5 - a.p) - Math.abs(0.5 - b.p)).map((m) => {
         const A = T(m.a), B = T(m.b);
@@ -403,6 +455,11 @@ function oddsCell(p) {
   return p >= 0.1 ? `<b>${pct(p, 1)}</b>` : pct(p, 1);
 }
 
+/** Round 0 is called the Opening Round from 2027 and was the First Four before it. */
+function roundName(r) {
+  return r === 0 ? FORMATS[formatKey].playInName : ROUND_NAMES[r];
+}
+
 function shortRound(r) {
-  return ["", "R64", "R32", "S16", "E8", "F4", "Final", "Champ"][r] || ROUND_NAMES[r] || `R${r}`;
+  return ["", "R64", "R32", "S16", "E8", "F4", "Final", "Champ"][r] || roundName(r) || `R${r}`;
 }

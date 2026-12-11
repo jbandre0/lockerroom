@@ -11,7 +11,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { runBracket, buildTree, SEED_ORDER } from "../js/bracket-worker.js";
+import { runBracket, buildTree } from "../js/bracket-worker.js";
+import { buildField, slotsOf, fieldProblems, confOf, autoBids, REGIONS, FORMATS } from "../js/bracket-field.js";
 import { rowsFor } from "../js/model.js";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -24,54 +25,41 @@ const byRating = S.teams.slice().sort((a, b) => b.rating - a.rating);
 const rows = {}, ratings = {};
 for (const t of S.teams) { rows[t.slug] = rowMap.get(t.id); ratings[t.slug] = t.rating; }
 
-const REGIONS = ["East", "West", "South", "Midwest"];
+// The default field: 2027 rules, 76 teams, one automatic bid per conference.
+const F = buildField(byRating, { format: "f76" });
+const SIZE = FORMATS.f76.size;          // 76
+const GAMES = SIZE - 64;                // 12 play-in games
+const DIRECT = SIZE - GAMES * 2;        // 52 teams straight into the round of 64
 
-/** The same snake-seeded top 68 the page builds by default. */
-function field({ playIn = true } = {}) {
-  const top = byRating.slice(0, playIn ? 68 : 64);
-  const lines = [];
-  for (let s = 0; s < 16; s++) {
-    const four = top.slice(s * 4, s * 4 + 4);
-    lines.push(s % 2 === 0 ? four : four.slice().reverse());
-  }
-  const extras = top.slice(64);
-  const slots = [];
-  for (let r = 0; r < 4; r++) {
-    for (const seed of SEED_ORDER) {
-      const t = lines[seed - 1][r];
-      slots.push({
-        seed, region: REGIONS[r],
-        teams: seed === 16 && playIn ? [t.slug, extras[r].slug] : [t.slug],
-      });
-    }
-  }
-  return slots;
+/** The same bracket with the play-in pairs cut to one team each, so 64 teams and no round 0. */
+function noPlayIn() {
+  return slotsOf(F.regions).map((s) => ({ ...s, teams: s.teams.slice(0, 1) }));
 }
 
 // One shared run, because it is the expensive part. Small by site standards, big enough to test.
-const slots = field();
+const slots = slotsOf(F.regions);
 const R = runBracket({
   rows, ratings, slots,
   budget: 90000, minSims: 40, maxSims: 900, tournaments: 20000, seed: 12, onProgress: () => {},
 });
 const keys = Object.keys(R.reach);
 
-test("the tree has the shape a 68-team bracket has", () => {
+test(`the tree has the shape a ${SIZE}-team bracket has`, () => {
   const t = buildTree(slots);
   assert.equal(t.depth, 6, "a 64-slot bracket is six rounds deep");
   assert.equal(t.hasPlayIn, true);
-  assert.equal(t.nodes.filter((n) => n.round === 0).length, 4, "four First Four games");
+  assert.equal(t.nodes.filter((n) => n.round === 0).length, GAMES, `${GAMES} play-in games`);
   assert.equal(t.nodes.filter((n) => n.round === 1).length, 32, "thirty-two first-round games");
   assert.equal(t.nodes.filter((n) => n.round === 6).length, 1, "one final");
-  assert.equal(t.root.occ.length, 68, "every team must be able to reach the final");
-  assert.equal(new Set(t.root.occ).size, 68, "a team appears in the field once");
+  assert.equal(t.root.occ.length, SIZE, "every team must be able to reach the final");
+  assert.equal(new Set(t.root.occ).size, SIZE, "a team appears in the field once");
 });
 
 test("the two halves of the bracket cannot meet before the final", () => {
   const t = buildTree(slots);
   const semi = [t.root.left, t.root.right];
   const left = new Set(semi[0].occ), right = new Set(semi[1].occ);
-  assert.equal(left.size + right.size, 68, "every team sits on exactly one side");
+  assert.equal(left.size + right.size, SIZE, "every team sits on exactly one side");
   for (const k of left) assert.ok(!right.has(k), `${k} is on both sides of the bracket`);
   // and the final's possible matchups are exactly the cross product of the two sides
   assert.equal(t.root.games.length, left.size * right.size);
@@ -80,7 +68,7 @@ test("the two halves of the bracket cannot meet before the final", () => {
 test("each round's chances add up to the number of slots in it", () => {
   // This is the accounting identity. It holds for ANY set of win probabilities, so if it fails the
   // solver is wrong, not the engine.
-  const want = { 0: 8, 1: 64, 2: 32, 3: 16, 4: 8, 5: 4, 6: 2, 7: 1 };
+  const want = { 0: GAMES * 2, 1: 64, 2: 32, 3: 16, 4: 8, 5: 4, 6: 2, 7: 1 };
   for (const [round, n] of Object.entries(want)) {
     const sum = keys.reduce((s, k) => s + (R.reach[k][round] || 0), 0);
     assert.ok(Math.abs(sum - n) < 1e-6,
@@ -102,13 +90,13 @@ test("nobody's odds improve as the rounds go on", () => {
 
 test("play-in teams enter one round earlier than everybody else", () => {
   const playIn = keys.filter((k) => R.reach[k][0] > 0);
-  assert.equal(playIn.length, 8, "eight teams should start in the First Four");
+  assert.equal(playIn.length, GAMES * 2, `${GAMES * 2} teams should start in the play-in round`);
   for (const k of playIn) {
-    assert.equal(R.reach[k][0], 1, "a First Four team plays that game for certain");
-    assert.ok(R.reach[k][1] < 1, "a First Four team is not certain to reach the main bracket");
+    assert.equal(R.reach[k][0], 1, "a play-in team plays that game for certain");
+    assert.ok(R.reach[k][1] < 1, "a play-in team is not certain to reach the main bracket");
   }
   const direct = keys.filter((k) => R.reach[k][0] === 0);
-  assert.equal(direct.length, 60);
+  assert.equal(direct.length, DIRECT);
   for (const k of direct) assert.equal(R.reach[k][1], 1, `${k} should be certain of its first game`);
 });
 
@@ -197,7 +185,7 @@ test("the simulation budget is spent where it matters", () => {
 
 test("a bracket with no play-in games still balances", () => {
   const r = runBracket({
-    rows, ratings, slots: field({ playIn: false }),
+    rows, ratings, slots: noPlayIn(),
     budget: 40000, minSims: 30, maxSims: 400, tournaments: 4000, seed: 3, onProgress: () => {},
   });
   assert.equal(r.hasPlayIn, false);
@@ -218,4 +206,160 @@ test("the same seed gives the same bracket", () => {
   const a = go(), b = go();
   assert.deepEqual(a.reach, b.reach, "the exact solution must be reproducible");
   assert.deepEqual(a.mc.champ, b.mc.champ, "the tournament run must be reproducible");
+});
+
+// ---- the field itself ------------------------------------------------------------------------
+//
+// These test js/bracket-field.js, which is who is in the tournament rather than what happens to
+// them. The page used to take the top 68 by rating, which produced a field with no automatic bids
+// and four 16-seed play-in games, neither of which is how a tournament is picked.
+
+test("every conference sends a champion, and the rest get in on merit", () => {
+  const bids = autoBids(byRating);
+  const confs = new Set(byRating.map(confOf));
+  assert.equal(bids.size, confs.size, "one automatic bid per conference, no more and no fewer");
+  for (const [conf, team] of bids) {
+    assert.equal(confOf(team), conf, `${team.slug} is not in ${conf}`);
+    const best = byRating.filter((t) => confOf(t) === conf)[0];
+    assert.equal(team.slug, best.slug, "the default champion is the conference's best team");
+  }
+  // And a forced champion is honoured, which is the whole point of the pickers on the page.
+  const big = [...bids.keys()].find((c) => byRating.filter((t) => confOf(t) === c).length > 3);
+  const second = byRating.filter((t) => confOf(t) === big)[1];
+  const forced = autoBids(byRating, { [big]: second.slug });
+  assert.equal(forced.get(big).slug, second.slug, "an overridden champion must stick");
+});
+
+test("the field is the right size, with the right split, in both formats", () => {
+  for (const fmt of Object.values(FORMATS)) {
+    const f = buildField(byRating, { format: fmt.key });
+    assert.deepEqual(f.problems, [], `${fmt.key}: ${f.problems.join("; ")}`);
+    const { missing, total, dupes } = fieldProblems(f.regions);
+    assert.equal(missing, 0, `${fmt.key}: every slot is filled`);
+    assert.deepEqual(dupes, [], `${fmt.key}: nobody is in twice`);
+    assert.equal(total, fmt.size, `${fmt.key} holds ${fmt.size} teams`);
+    assert.equal(slotsOf(f.regions).length, 64, "a bracket always has 64 slots");
+    assert.equal(f.bids.length + f.atLarge.length, fmt.size);
+    assert.equal(f.playIn.length, fmt.size - 64, `${fmt.key}: ${fmt.size - 64} play-in games`);
+    // Automatic bids are not at-large teams and the seed list is everybody, once.
+    const slugs = new Set(f.seedList.map((t) => t.slug));
+    assert.equal(slugs.size, fmt.size, "the seed list holds the field exactly once");
+    for (const t of f.bids) assert.ok(!f.atLarge.some((x) => x.slug === t.slug));
+  }
+});
+
+test("a play-in game is champion against champion or at-large against at-large, never mixed", () => {
+  // This is the defect the page shipped with. The First Four was four 16-seed games, as if every
+  // play-in team were a weak conference champion. It never was: half those games are the last
+  // at-large teams in, and they are seeded far higher.
+  for (const fmt of Object.values(FORMATS)) {
+    const f = buildField(byRating, { format: fmt.key });
+    const bid = new Set(f.bids.map((t) => t.slug));
+    let aq = 0, al = 0;
+    for (const [a, b] of f.playIn) {
+      const na = bid.has(a.slug), nb = bid.has(b.slug);
+      assert.equal(na, nb, `${fmt.key}: ${a.slug} and ${b.slug} are not on the same side of the field`);
+      if (na) aq++; else al++;
+    }
+    assert.equal(aq, (fmt.size - 64) / 2, `${fmt.key}: half the play-in games are champions`);
+    assert.equal(al, (fmt.size - 64) / 2, `${fmt.key}: half the play-in games are at-large teams`);
+  }
+});
+
+test("the play-in games land on the seed lines the format puts them on", () => {
+  // 2027: the twelve weakest champions give four 15 seeds and eight 16 seeds. That is published,
+  // so it is an assertion and not a preference. The at-large half lands wherever the last teams in
+  // are good enough to be seeded, which is the 11 and 12 lines in any season worth the name.
+  const lineOf = (f) => {
+    const n = {};
+    for (const region of f.regions) {
+      for (const line of region.seeds) if (line.teams.length > 1) n[line.seed] = (n[line.seed] || 0) + 1;
+    }
+    return n;
+  };
+  const a = lineOf(buildField(byRating, { format: "f76" }));
+  assert.equal(a[16], 4, "four 16-seed pairs, which is eight 16 seeds");
+  assert.equal(a[15], 2, "two 15-seed pairs, which is four 15 seeds");
+  const alLines = Object.keys(a).map(Number).filter((s) => s < 15);
+  assert.equal(alLines.reduce((s, k) => s + a[k], 0), 6, "six at-large play-in games");
+  for (const s of alLines) assert.ok(s >= 10 && s <= 13, `an at-large play-in game on the ${s} line`);
+
+  const b = lineOf(buildField(byRating, { format: "f68" }));
+  assert.equal(b[16], 2, "the old format put two pairs on the 16 line");
+  assert.equal(Object.values(b).reduce((s, v) => s + v, 0), 4, "and four games in all");
+});
+
+test("a conference's first three teams are in different regions", () => {
+  // The committee's own bracketing principle, and the one a reader checks first. The pass that
+  // does this is greedy, so it is not guaranteed; if a season ever breaks it, that is worth
+  // knowing rather than hiding, which is why the number here is zero and not a tolerance.
+  for (const fmt of Object.values(FORMATS)) {
+    const f = buildField(byRating, { format: fmt.key });
+    const regionOf = new Map();
+    for (const region of f.regions) {
+      for (const line of region.seeds) for (const slug of line.teams) regionOf.set(slug, region.name);
+    }
+    const byConf = new Map();
+    for (const t of f.seedList) {
+      const c = confOf(t);
+      if (!byConf.has(c)) byConf.set(c, []);
+      byConf.get(c).push(t);
+    }
+    for (const [conf, list] of byConf) {
+      const three = list.slice(0, 3).map((t) => regionOf.get(t.slug));
+      assert.equal(new Set(three).size, three.length,
+        `${fmt.key}: ${conf}'s first three teams are not in three different regions (${three.join(", ")})`);
+    }
+    // And nobody is piled up: with eleven or twelve teams a conference must average three a region.
+    for (const region of f.regions) {
+      const n = new Map();
+      for (const line of region.seeds) {
+        for (const slug of line.teams) {
+          const c = confOf(byRating.find((t) => t.slug === slug));
+          n.set(c, (n.get(c) || 0) + 1);
+        }
+      }
+      for (const [c, k] of n) {
+        const total = byConf.get(c).length;
+        assert.ok(k <= Math.ceil(total / 4) + 1,
+          `${fmt.key}: ${k} of ${c}'s ${total} teams are in the ${region.name}`);
+      }
+    }
+  }
+});
+
+test("the 1 seeds are the four best teams, and the regions are snaked", () => {
+  const f = buildField(byRating, { format: "f76" });
+  const ones = f.regions.map((r) => r.seeds[0].teams[0]);
+  assert.deepEqual(ones.slice().sort(), f.seedList.slice(0, 4).map((t) => t.slug).sort(),
+    "the four best teams are the four 1 seeds");
+  assert.equal(ones.length, new Set(ones).size);
+  // A snake puts the best 1 seed with the worst 2 seed. Check the pairing is anti-correlated.
+  const rank = new Map(f.seedList.map((t, i) => [t.slug, i]));
+  const pairs = f.regions.map((r) => [rank.get(r.seeds[0].teams[0]), rank.get(r.seeds[1].teams[0])]);
+  const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
+  const xs = pairs.map((p) => p[0]), ys = pairs.map((p) => p[1]);
+  const mx = mean(xs), my = mean(ys);
+  const cov = xs.reduce((s, x, i) => s + (x - mx) * (ys[i] - my), 0);
+  assert.ok(cov < 0, `the 1 and 2 seeds should be paired against each other, not with (cov ${cov})`);
+});
+
+test("changing a conference champion changes the field and nothing else breaks", () => {
+  const base = buildField(byRating, { format: "f76" });
+  const conf = confOf(base.bids[0]);
+  const members = byRating.filter((t) => confOf(t) === conf);
+  const upset = members[members.length - 1];           // the worst team in the best conference wins it
+  const f = buildField(byRating, { format: "f76", overrides: { [conf]: upset.slug } });
+
+  assert.ok(f.seedList.some((t) => t.slug === upset.slug), "a conference champion is in the field");
+  assert.ok(f.bids.some((t) => t.slug === upset.slug), "and it is in as the automatic bid");
+  assert.ok(f.playIn.flat().some((t) => t.slug === upset.slug),
+    "a champion that bad belongs in the play-in round");
+  // The team it displaced is still in, because it is now the best team left over for an at-large.
+  assert.ok(f.atLarge.some((t) => t.slug === base.bids[0].slug),
+    "the conference's best team does not miss the tournament because it lost its final");
+  const { missing, total, dupes } = fieldProblems(f.regions);
+  assert.equal(missing, 0);
+  assert.deepEqual(dupes, []);
+  assert.equal(total, 76);
 });

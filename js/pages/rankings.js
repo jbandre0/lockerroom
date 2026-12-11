@@ -4,7 +4,7 @@ import { shell, teamChip, sortable, pct, f1, f2, esc } from "../ui.js";
 import { bootstrap, fail } from "../data.js";
 
 shell({ page: "rankings.html" });
-const $ = (s) => document.querySelector(s);
+function $(s) { return document.querySelector(s); }
 
 const VIEWS = {
   core: [

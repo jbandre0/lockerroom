@@ -3,8 +3,11 @@
 A possession-level simulation of real college basketball, built from public ESPN box scores.
 
 Pick any two Division I teams and the site plays the game 40,000 times, one possession at a time,
-and shows you the whole distribution rather than a single projected score. Build a 68-team field and
-it works out everyone's odds of reaching every round, exactly, from simulated matchups.
+and shows you the whole distribution rather than a single projected score. Pick a tournament field
+the way a selection committee does, with an automatic bid for every conference champion and the rest
+at large, and it works out everyone's odds of reaching every round, exactly, from simulated
+matchups. The default is the 76-team format the NCAA adopted for 2027; the old 68-team one is a
+dropdown away.
 
 There is no machine learning in it, no neural net, and no hand-set "power rating". Every number is
 derived from games that were actually played, and every derivation is in this repository.
@@ -196,14 +199,15 @@ serves them itself rather than hotlinking ESPN and leaking visitors' IP addresse
 
 ```
 js/engine.js          the pinned simulation core, carried over, do not edit
-js/engine-lr.js       the two extensions, documented and tested
+js/engine-lr.js       the five extensions, documented and tested
 js/model.js           adjusted season line  ->  28-column engine row
 js/sim.js             40,000 games  ->  everything a matchup page shows
+js/bracket-field.js   who is in the tournament: automatic bids, at-large, seeding, the play-in
 js/bracket-worker.js  the tournament solver: simulate matchups, solve the bracket exactly
 js/ui.js              the shell and the chart primitives, plain SVG
 tools/lib/season.mjs  the statistical core: opponent adjustment, reliability, ratings
 tools/                fetchers, calibration, backtest, measurement
-tests/                57 tests, including the engine parity pin
+tests/                79 tests, including the engine parity pin
 data/                 raw ESPN pulls and everything built from them
 ```
 

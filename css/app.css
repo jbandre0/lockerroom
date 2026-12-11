@@ -290,6 +290,30 @@ tbody tr.lead td { font-weight: 600; }
 .slot.playin .slotins { border-left: 2px solid var(--series-4); padding-left: 6px; }
 .slot.playin .seedno::after { content: "*"; color: var(--series-4); }
 
+/* ---- bracket: the selection --------------------------------------------------------------- */
+.confgrid {
+  display: grid; gap: 8px 14px; margin: 12px 0 4px;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+}
+.confpick { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; }
+.confpick .cname {
+  font: 600 11px/1.3 Barlow, sans-serif; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--text-3);
+}
+.confpick select { grid-column: 1 / -1; width: 100%; font-size: 13px; padding: 5px 7px; }
+.confpick .seedline { grid-column: 1 / -1; font-size: 11px; font-variant-numeric: tabular-nums; }
+.bubble {
+  display: grid; gap: 14px; margin-top: 16px; padding-top: 14px;
+  border-top: 1px solid var(--surface-3);
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+}
+.bubble h4 {
+  font: 700 12px/1 Barlow, sans-serif; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--text-3); margin: 0 0 6px;
+}
+ol.tight { margin: 0; padding-left: 20px; font-size: 13px; }
+ol.tight li { margin-bottom: 2px; }
+
 /* ---- bracket: results --------------------------------------------------------------------- */
 h3.rh {
   font: 700 14px/1 "Barlow Condensed", Barlow, sans-serif; letter-spacing: .07em;

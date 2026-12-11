@@ -7,7 +7,7 @@ import { coverProb, overProb, quantile, marginBetween, odds, shape, keyFactors }
 
 shell({ page: "matchup.html" });
 
-const $ = (s) => document.querySelector(s);
+function $(s) { return document.querySelector(s); }
 // a stable seed per matchup, so the same pairing always gives the same 40,000 games
 function hash(s) { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h; }
 const out = $("#out");
