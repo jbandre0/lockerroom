@@ -7,6 +7,24 @@
 # No branch name appears anywhere in here on purpose. Tests run on every push, and the deploy fires
 # only from whatever branch the repository currently calls its default. Rename the default branch,
 # or work on a different one, and this keeps working with no edit.
+#
+# WHY UPLOAD AND DEPLOY ARE SEPARATE JOBS. They were one job, and it broke the first time GitHub's
+# artifact service had a bad minute. deploy-pages failed with "fetching artifact metadata failed,
+# please re-run the deployment at a later time", so the deployment was re-run, and that is where
+# the trap is: re-running a FAILED JOB re-runs every step in it, including the upload. Artifacts
+# belong to the workflow run rather than to the attempt, so the first attempt's artifact was still
+# sitting there, the second upload added another beside it, and deploy-pages refused to choose:
+# "Multiple artifacts named github-pages were unexpectedly found for this workflow run."
+#
+# The retry button produced a worse error than the problem it was pressed for, which is the kind of
+# thing that eats an afternoon at exactly the wrong moment. So:
+#
+#   - Upload lives in `build` and deploying lives in `deploy`. Re-running the failed deploy now
+#     re-runs only deploy, which uploads nothing, so a flaky Pages API costs one click.
+#   - `build` deletes any github-pages artifact left behind before it uploads. That covers the
+#     other case, where the whole workflow is re-run and `build` itself runs a second time.
+#
+# Between them there is no way to get two artifacts, whichever button somebody reaches for.
 
 name: Test and deploy
 
@@ -29,9 +47,40 @@ jobs:
           node-version: 22
       - run: npm test
 
-  deploy:
+  build:
     needs: test
     if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    # Job-level permissions REPLACE the workflow's rather than adding to them, so everything this
+    # job needs is listed. `actions: write` is only here, and only to delete a stale artifact.
+    permissions:
+      contents: read
+      pages: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+
+      # A first attempt finds nothing and does nothing. See the note at the top for why this is
+      # not belt and braces: without it, re-running the whole workflow leaves two artifacts named
+      # github-pages and the deploy fails on the next job with a confusing error.
+      - name: Clear any artifact left by an earlier attempt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ids=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" \
+                  --jq '.artifacts[] | select(.name == "github-pages") | .id')
+          for id in $ids; do
+            echo "deleting artifact $id, left by an earlier attempt of this run"
+            gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id"
+          done
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+
+  deploy:
+    needs: build
     runs-on: ubuntu-latest
     # Pages allows one deploy at a time, so this is serialised here rather than across the whole
     # workflow: a push to a side branch should still be free to run its tests immediately.
@@ -42,10 +91,5 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: .
       - id: deploy
         uses: actions/deploy-pages@v4
