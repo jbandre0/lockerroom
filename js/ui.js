@@ -333,6 +333,29 @@ export function teamPicker(input, teams, onPick) {
   return { resolve };
 }
 
+/**
+ * Let a whole table row open a link: give the `tr` `class="rowlink"` and `data-href`.
+ *
+ * The row is a convenience, never the only way in. Put a real `<a>` with the same href in the row
+ * too, so the destination tabs, middle-clicks into a new tab, and is announced by a screen reader;
+ * this only forwards a stray click to it. It stands aside for a click that already landed on a
+ * link or button, for a text selection, and for the modifier keys that mean "open this somewhere
+ * else", which the browser handles better than any handler could. Delegated from a host element,
+ * so it survives the table being re-rendered underneath it.
+ */
+export function wireRowLinks(host) {
+  if (!host || host.dataset.rowlinks) return;
+  host.dataset.rowlinks = "1";
+  host.addEventListener("click", (e) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (e.target.closest("a, button, input, select, label")) return;
+    const tr = e.target.closest("tr.rowlink");
+    if (!tr || !host.contains(tr) || !tr.dataset.href) return;
+    if (String(window.getSelection() || "").length > 1) return;
+    location.href = tr.dataset.href;
+  });
+}
+
 /** Make a table sortable by clicking its headers. Numeric columns get numeric order. */
 export function sortable(table) {
   const ths = [...table.tHead.rows[0].cells];

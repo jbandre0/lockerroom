@@ -1,6 +1,6 @@
 // Home: where the season is, what is coming up, how the model called the last games.
 
-import { shell, teamChip, teamPicker, pct, f1, sgn, esc, ord } from "../ui.js";
+import { shell, teamChip, teamPicker, wireRowLinks, pct, f1, sgn, esc, ord } from "../ui.js";
 import { bootstrap, accuracy, fail } from "../data.js";
 
 shell({ page: "index.html" });
@@ -67,6 +67,8 @@ function render(idx, id, S, acc, preds) {
        <a href="accuracy.html">Accuracy</a> page.</p>`
     : `<p class="dim">No results yet.</p>`;
 
+  for (const host of [$("#upcoming"), $("#recent")]) if (host) wireRowLinks(host);
+
   // ---- quick matchup ----
   const teams = [...S.teams].sort((a, b) => a.name.localeCompare(b.name));
   const pa = teamPicker($("#qa"), teams, () => {});
@@ -95,11 +97,24 @@ function render(idx, id, S, acc, preds) {
     : `<h2>Accuracy</h2><p class="dim tiny">Run <code>node tools/backtest.mjs</code> to fill this in.</p>`;
 }
 
+/**
+ * One scheduled or finished game.
+ *
+ * The whole row opens that matchup, with both teams and the floor already set, so a game on this
+ * page is one click from its own 40,000-game simulation. The link in the last cell is the real
+ * one: it has an href, so it tabs, it middle-clicks into a new tab, and a screen reader announces
+ * it. The row only forwards a click to it. A click that lands on a team's own name still goes to
+ * that team, which is why the handler steps aside for any anchor it finds.
+ */
 function gameRow(S, g, done) {
   const H = S.byId.get(g.h), A = S.byId.get(g.a);
   const homeFav = g.p >= 0.5;
   const favName = homeFav ? (H.short || H.name) : (A.short || A.name);
   const line = `${esc(favName)} ${f1(-Math.abs(g.m))}`;
+  // A is the away side and H is the home side, so H is team B on the matchup page.
+  const href = `matchup.html?a=${encodeURIComponent(A.slug)}&b=${encodeURIComponent(H.slug)}`
+    + `&venue=${g.n ? "neutral" : "B_home"}`;
+  const label = `Simulate ${A.short || A.name} against ${H.short || H.name}`;
   let result = "";
   if (done) {
     const homeWon = g.hp > g.ap;
@@ -107,7 +122,7 @@ function gameRow(S, g, done) {
     result = `<td class="num" style="width:74px">${g.ap}&ndash;${g.hp}</td>
       <td style="width:22px">${right ? '<span class="pill good" title="model had the winner ahead">&#10003;</span>' : '<span class="pill bad" title="model had the other side ahead">&#10007;</span>'}</td>`;
   }
-  return `<tr>
+  return `<tr class="rowlink" data-href="${esc(href)}">
     <td class="l" style="min-width:0">
       <div style="display:flex;flex-direction:column;gap:2px">
         <span class="row" style="gap:6px">${teamChip(A)} <span class="dim tiny">${g.n ? "vs" : "at"}</span></span>
@@ -117,6 +132,7 @@ function gameRow(S, g, done) {
     <td class="num tiny dim" style="width:86px">${line}<br>O/U ${f1(g.t)}</td>
     <td class="num" style="width:58px;font-weight:600">${pct(Math.max(g.p, 1 - g.p), 0)}</td>
     ${result}
+    <td class="num" style="width:30px"><a class="golink" href="${esc(href)}" aria-label="${esc(label)}" title="${esc(label)}">&rarr;</a></td>
   </tr>`;
 }
 

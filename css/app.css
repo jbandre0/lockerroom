@@ -316,3 +316,13 @@ h3.rh:first-child { margin-top: 4px; }
   .game { grid-template-columns: minmax(0, 1fr) 60px 46px; }
   .game .gn { display: none; }
 }
+
+/* ---- a table row that opens a link ---------------------------------------------------------- */
+/* The anchor in the last cell is the real link; the row forwards a click to it. The arrow only
+   fades up on hover so a dense schedule does not turn into a column of arrows shouting at you. */
+tr.rowlink { cursor: pointer; }
+tr.rowlink:hover { background: var(--surface-2); }
+tr.rowlink:focus-within { background: var(--surface-2); }
+.golink { color: var(--text-3); opacity: 0; transition: opacity .12s, color .12s; }
+tr.rowlink:hover .golink, .golink:focus-visible { opacity: 1; color: var(--series-1); }
+@media (hover: none) { .golink { opacity: 1; } }

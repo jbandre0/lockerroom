@@ -1,6 +1,6 @@
 // One team: its rating, what it does well, how it got here, and who it plays next.
 
-import { shell, teamChip, barRows, pct, f1, f2, sgn, esc, ord } from "../ui.js";
+import { shell, teamChip, barRows, wireRowLinks, pct, f1, f2, sgn, esc, ord } from "../ui.js";
 import { bootstrap, fail } from "../data.js";
 import { rankIn, strengthsFor } from "../stats.js";
 
@@ -78,11 +78,13 @@ function render(S, t, preds) {
             const o = S.byId.get(isHome ? g.a : g.h);
             if (!o) return "";
             const pMe = isHome ? g.p : 1 - g.p;
-            return `<tr>
+            const href = `matchup.html?a=${encodeURIComponent(t.slug)}&b=${encodeURIComponent(o.slug)}`
+              + `&venue=${g.n ? "neutral" : isHome ? "A_home" : "B_home"}`;
+            return `<tr class="rowlink" data-href="${esc(href)}">
               <td class="l dim tiny" style="width:64px">${esc(g.date.slice(5))}</td>
               <td class="l">${g.n ? "vs" : isHome ? "vs" : "at"} ${teamChip(o)}</td>
               <td class="num" style="font-weight:600">${pct(pMe, 0)}</td>
-              <td><a class="tiny" href="matchup.html?a=${encodeURIComponent(t.slug)}&b=${encodeURIComponent(o.slug)}&venue=${g.n ? "neutral" : isHome ? "A_home" : "B_home"}">run</a></td>
+              <td><a class="tiny" href="${esc(href)}" aria-label="Simulate ${esc(t.short || t.name)} against ${esc(o.short || o.name)}">run</a></td>
             </tr>`;
           }).join("")}</tbody></table></div>
           <p class="tiny dim" style="margin-top:8px">Win probability for ${esc(t.short || t.name)}.</p>
@@ -114,6 +116,8 @@ function render(S, t, preds) {
       </div>
     </div>`;
 
+  wireRowLinks(out);
+
   barRows(document.querySelector("#strengths"), strengths.map((s) => ({ label: s.label, value: s.value, rank: s.rank })), {
     labelW: 186, max: 1,
     fmt: (v, d) => `${ord(d.rank)}`,
@@ -121,6 +125,7 @@ function render(S, t, preds) {
     aria: "Where this team ranks in each skill",
   });
 }
+
 
 function tile(k, v, n) { return `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="n">${n || ""}</div></div>`; }
 function line(k, a, b) { return `<tr><td class="l muted">${k}</td><td class="num">${a}</td><td class="num dim">${b}</td></tr>`; }
