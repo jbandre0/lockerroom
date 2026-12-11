@@ -2,6 +2,7 @@
 
 import { shell, teamChip, barRows, pct, f1, f2, sgn, esc, ord } from "../ui.js";
 import { bootstrap, fail } from "../data.js";
+import { rankIn, strengthsFor } from "../stats.js";
 
 shell({ page: "rankings.html" });
 const out = document.querySelector("#out");
@@ -19,29 +20,9 @@ try {
 
 function render(S, t, preds) {
   const n = S.teams.length;
-  // percentile among all teams for a stat, where higher can be better or worse
-  const rankOf = (get, higherBetter = true) => {
-    const vals = S.teams.map(get).filter(Number.isFinite);
-    const v = get(t);
-    const better = vals.filter((x) => (higherBetter ? x > v : x < v)).length;
-    return { rank: better + 1, pctile: 1 - better / vals.length };
-  };
-
-  const strengths = [
-    ["Shooting (eFG%)", () => t.adj.efg, true],
-    ["Two-point %", () => t.adj.p2, true],
-    ["Three-point %", () => t.adj.p3, true],
-    ["Free throw %", () => t.adj.ft, true],
-    ["Offensive rebounding", () => t.adj.orpg, true],
-    ["Ball security", () => t.adj.tov, false],
-    ["Getting to the line", () => t.adj.ftr, true],
-    ["Shot defence (eFG%)", () => t.adj.oefg, false],
-    ["Two-point defence", () => t.adj.op2, false],
-    ["Forcing turnovers", () => t.adj.otov, true],
-  ].map(([label, get, hb]) => {
-    const r = rankOf(get, hb);
-    return { label, value: r.pctile, rank: r.rank, raw: get() };
-  }).sort((a, b) => b.value - a.value);
+  // Rank among every team, for the tiles. The stat bars use the same helper via strengthsFor.
+  const rankOf = (get, higherBetter = true) => rankIn(S.teams, t, get, higherBetter);
+  const strengths = strengthsFor(S.teams, t);
 
   const upcoming = (preds?.upcoming || []).filter((g) => g.h === t.id || g.a === t.id).slice(0, 8);
 
