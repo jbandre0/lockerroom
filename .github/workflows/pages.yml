@@ -11,20 +11,26 @@
 # WHY UPLOAD AND DEPLOY ARE SEPARATE JOBS. They were one job, and it broke the first time GitHub's
 # artifact service had a bad minute. deploy-pages failed with "fetching artifact metadata failed,
 # please re-run the deployment at a later time", so the deployment was re-run, and that is where
-# the trap is: re-running a FAILED JOB re-runs every step in it, including the upload. Artifacts
-# belong to the workflow run rather than to the attempt, so the first attempt's artifact was still
-# sitting there, the second upload added another beside it, and deploy-pages refused to choose:
-# "Multiple artifacts named github-pages were unexpectedly found for this workflow run."
+# the trap is: re-running a FAILED JOB re-runs every step in it, including the upload. The first
+# attempt's artifact was still there, the second upload added another beside it, and deploy-pages
+# refused to choose: "Multiple artifacts named github-pages were unexpectedly found".
 #
-# The retry button produced a worse error than the problem it was pressed for, which is the kind of
-# thing that eats an afternoon at exactly the wrong moment. So:
+# The retry button produced a worse error than the problem it was pressed for. So the upload lives
+# in `build` and deploying lives in `deploy`. Re-running a failed deploy now re-runs only deploy,
+# which uploads nothing, and a flaky Pages API costs one click.
 #
-#   - Upload lives in `build` and deploying lives in `deploy`. Re-running the failed deploy now
-#     re-runs only deploy, which uploads nothing, so a flaky Pages API costs one click.
-#   - `build` deletes any github-pages artifact left behind before it uploads. That covers the
-#     other case, where the whole workflow is re-run and `build` itself runs a second time.
+# The two kinds of retry do NOT behave alike, which is what made this confusing, and both were
+# measured on this repository rather than looked up:
 #
-# Between them there is no way to get two artifacts, whichever button somebody reaches for.
+#   - Re-running FAILED JOBS keeps the artifacts of earlier attempts. Run 48833055610 ended with
+#     two named github-pages. This is the case the split fixes.
+#   - Re-running the WHOLE WORKFLOW clears them first. Run 48834975278 was re-run in full and the
+#     guard step below found nothing to delete, because GitHub had already removed the old one.
+#
+# So the guard step is not what saves the common case; the split is. It is there because the
+# upload is currently the last step of `build`, and that is the only reason `build` cannot fail
+# with an artifact already uploaded. Add a step after the upload and the trap reopens, with the
+# guard as the thing that keeps it shut.
 
 name: Test and deploy
 
@@ -61,9 +67,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
 
-      # A first attempt finds nothing and does nothing. See the note at the top for why this is
-      # not belt and braces: without it, re-running the whole workflow leaves two artifacts named
-      # github-pages and the deploy fails on the next job with a confusing error.
+      # Normally finds nothing, and the note at the top says why it is still here: it is the guard
+      # for a `build` that fails after having uploaded, which cannot happen today only because the
+      # upload is the last step. Re-running failed jobs would otherwise upload a second artifact.
       - name: Clear any artifact left by an earlier attempt
         env:
           GH_TOKEN: ${{ github.token }}
