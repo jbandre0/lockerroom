@@ -33,7 +33,9 @@ function render(C, A, idx, S) {
   ].sort((a, b) => a[1] - b[1]);
 
   out.innerHTML = `
-    <h1>How it works</h1>
+    <img class="lockup" src="assets/brand/lockup-512.png"
+         alt="Locker Room: a basketball under a distribution curve">
+    <h1 style="text-align:center">How it works</h1>
     <p class="sub">Locker Room takes public ESPN box scores, turns them into a per-team profile of
     how a team actually plays, and then plays the game out one possession at a time, forty thousand
     times. There is no machine learning in it, no neural net, and no hand-tuned "power rating" that

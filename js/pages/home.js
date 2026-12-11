@@ -20,7 +20,10 @@ try {
 function render(idx, id, S, acc, preds) {
   const meta = idx.seasons.find((s) => String(s.season) === String(id)) || idx.seasons[0];
   $("#hero").innerHTML = `
-    <h1 style="font-size:34px">Simulate the game, not the hunch</h1>
+    <div class="row" style="gap:16px;align-items:center;margin-bottom:2px">
+      <img class="hoopmark" src="assets/brand/hoop-256.png" alt="" decoding="async">
+      <h1 style="font-size:34px;margin:0">Simulate the game, not the hunch</h1>
+    </div>
     <p class="sub">Locker Room reads every Division I box score from the public ESPN feed, strips
     out the schedule a team happened to play, and turns what is left into a possession-level
     simulation. Pick two teams and it plays them 40,000 times.</p>

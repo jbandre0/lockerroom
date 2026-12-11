@@ -22,7 +22,9 @@ export function shell({ page }) {
   const bar = document.createElement("header");
   bar.className = "topbar";
   bar.innerHTML = `
-    <a class="brand" href="index.html">Locker<b>Room</b> <span>CBB model</span></a>
+    <a class="brand" href="index.html">
+      <img class="bmark" src="assets/brand/mark-64.png" alt="" width="28" height="28" decoding="async">
+      <span class="bname">Locker<b>Room</b></span> <span class="btag">CBB model</span></a>
     <nav class="nav" aria-label="Main">
       ${PAGES.map(([h, t]) => `<a href="${h}"${h === page ? ' aria-current="page"' : ""}>${t}</a>`).join("")}
     </nav>

@@ -1,0 +1,140 @@
+# Pull last night's games from ESPN, rebuild the site's data, commit it, and redeploy.
+#
+# 13:00 UTC is 6am Mountain Standard Time. GitHub's scheduler has no notion of daylight saving, so
+# from the second Sunday in March this lands at 7am local instead. That is deliberate: moving the
+# cron twice a year is worse than an hour of drift, and the job only needs to run after the last
+# game of the night has finished, which it does either way.
+#
+# This job deploys the site itself rather than leaving it to "Test and deploy". A push made with
+# GITHUB_TOKEN does not start another workflow, by design, so a commit from here would otherwise
+# sit in the repository and never reach the live site.
+#
+# What this job does NOT do is recalibrate. tools/calibrate.mjs and tools/backtest.mjs need a
+# completed season, and running them mid-season would fit the model to games it is about to be
+# scored on. The engine's calibration stays the one fitted on the finished prior season and is
+# updated by hand in the off-season. See CLAUDE.md, "Never score a model on data it has seen".
+#
+# Box scores are fetched incrementally: tools/fetch_boxscores.mjs skips every game already on file,
+# so a nightly run pulls the handful of games played since the last one, not the whole season.
+
+name: Refresh season data
+
+on:
+  schedule:
+    - cron: "0 13 * * *"
+  workflow_dispatch:
+    inputs:
+      season:
+        description: "Season to refresh (the later year, e.g. 2027). Blank means the current one."
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # A season is labelled by the calendar year it ends in, so anything from July onward belongs
+      # to next year's season.
+      - id: season
+        run: |
+          set -euo pipefail
+          s="${{ github.event.inputs.season }}"
+          if [ -z "$s" ]; then
+            y=$(date -u +%Y); m=$(date -u +%m)
+            if [ "$((10#$m))" -ge 7 ]; then s=$((y + 1)); else s=$y; fi
+          fi
+          echo "season=$s" >> "$GITHUB_OUTPUT"
+          echo "Refreshing season $s"
+
+      # fetch_logos must run before aggregate, not after: it writes the manifest that points each
+      # team at its local logo file, and aggregate is what reads it. Run it afterwards and every
+      # team in the rebuilt data hotlinks ESPN's image host instead, which is the exact thing
+      # about.html tells visitors this site does not do.
+      - name: Fetch schedule, new box scores and any new logos
+        run: |
+          set -euo pipefail
+          node tools/fetch_season.mjs ${{ steps.season.outputs.season }}
+          node tools/fetch_boxscores.mjs ${{ steps.season.outputs.season }}
+          node tools/fetch_logos.mjs
+
+      # A season in progress is thin: ten games a team in December, against a schedule nobody has
+      # played enough of to untangle. So it is blended with the finished season before it, and it
+      # borrows that season's per-stat reliability rather than measuring its own off a tenth of
+      # the data. Dropping these flags is not a smaller version of the same thing: without them
+      # the December ratings reorder the top ten and adjusted tempo runs past anything a full
+      # season has ever produced, which tests/model.test.mjs fails on. See tools/aggregate.mjs.
+      - name: Rebuild ratings, site data and predictions
+        run: |
+          set -euo pipefail
+          season=${{ steps.season.outputs.season }}
+          prior=$((season - 1))
+          blend=""
+          if [ -f "data/seasons/$prior.json" ]; then
+            blend="--prior $prior --reliability $prior"
+            echo "Blending with season $prior"
+          else
+            echo "No season $prior on file: building $season on its own"
+          fi
+          node tools/aggregate.mjs "$season" $blend
+          node tools/build_site_data.mjs
+          node tools/predict.mjs "$season"
+
+      # The tests run against the rebuilt data, not only the code. If ESPN renames a field or a
+      # feed comes back half empty, this is where it stops, before anything is committed.
+      - name: Test
+        run: npm test
+
+      - id: commit
+        name: Commit if anything changed
+        run: |
+          set -euo pipefail
+          if [ -z "$(git status --porcelain -- data assets/logos)" ]; then
+            echo "No new games. Nothing to commit."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data assets/logos
+          git commit -m "Refresh season ${{ steps.season.outputs.season }} data" \
+                     -m "Nightly pull of new ESPN box scores, with ratings, site data and predictions rebuilt from them. Calibration is unchanged."
+          git push
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: refresh
+    if: needs.refresh.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    # The same group "Test and deploy" uses: Pages allows one deploy at a time.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - id: deploy
+        uses: actions/deploy-pages@v4

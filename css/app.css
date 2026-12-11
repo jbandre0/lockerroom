@@ -88,13 +88,18 @@ a:hover { text-decoration: underline; }
   border-bottom: 1px solid var(--surface-3);
 }
 .brand {
-  display: flex; align-items: baseline; gap: 8px;
+  display: flex; align-items: center; gap: 9px;
   font: 700 21px/1 "Barlow Condensed", Barlow, sans-serif;
   letter-spacing: .04em; text-transform: uppercase; color: var(--text-1);
 }
 .brand:hover { text-decoration: none; }
 .brand b { color: var(--brand); font-weight: 700; }
-.brand span { font: 500 11px/1 Barlow, sans-serif; letter-spacing: .12em; color: var(--text-3); text-transform: uppercase; }
+/* The badge carries its own dark ground, which matches the dark theme's page colour exactly and
+   reads as a crest on the light one. Keying it out is not an option: its lightest strokes are
+   white and would disappear against a light header. */
+.brand .bmark { width: 28px; height: 28px; border-radius: 50%; flex: none; display: block; }
+.brand .btag { font: 500 11px/1 Barlow, sans-serif; letter-spacing: .12em; color: var(--text-3); text-transform: uppercase; }
+@media (max-width: 560px) { .brand .btag { display: none; } }
 .nav { display: flex; gap: 2px; margin-left: auto; flex-wrap: wrap; }
 .nav a {
   padding: 7px 11px; border-radius: var(--radius-sm);
@@ -326,3 +331,8 @@ tr.rowlink:focus-within { background: var(--surface-2); }
 .golink { color: var(--text-3); opacity: 0; transition: opacity .12s, color .12s; }
 tr.rowlink:hover .golink, .golink:focus-visible { opacity: 1; color: var(--series-1); }
 @media (hover: none) { .golink { opacity: 1; } }
+
+/* ---- the artwork, where a page shows it ------------------------------------------------------ */
+.hoopmark { width: 76px; height: 76px; border-radius: 50%; flex: none; display: block; }
+@media (max-width: 760px) { .hoopmark { width: 56px; height: 56px; } }
+.lockup { width: 180px; height: 180px; border-radius: 12px; display: block; margin: 0 auto 4px; }

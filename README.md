@@ -121,8 +121,23 @@ node tools/fetch_boxscores.mjs 2027
 ```
 
 ```bash
-node tools/aggregate.mjs 2027
+node tools/fetch_logos.mjs
 ```
+
+```bash
+node tools/aggregate.mjs 2027 --prior 2026 --reliability 2026
+```
+
+`fetch_logos` comes before `aggregate`, not after. It writes the manifest that points each team at
+its local logo file, and `aggregate` is what reads it; run it the other way round and every team in
+the rebuilt data hotlinks ESPN's image host.
+
+The flags are not optional for a season still being played. A team has ten games in December, so
+its own split-half reliability is measured off a tenth of the data and its opponent adjustment has
+nothing to lean on. `--prior` blends in the finished season before it and `--reliability` borrows
+that season's per-stat reliability. Leave them off and the December top ten reorders, adjusted
+tempo runs past anything a completed season has produced, and `tests/model.test.mjs` fails. Drop
+them once the season is complete.
 
 ```bash
 node tools/calibrate.mjs 2026
