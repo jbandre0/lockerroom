@@ -344,6 +344,21 @@ test("the 1 seeds are the four best teams, and the regions are snaked", () => {
   assert.ok(cov < 0, `the 1 and 2 seeds should be paired against each other, not with (cov ${cov})`);
 });
 
+test("the play-in's automatic half is exactly the weakest champions", () => {
+  // The invariant, true by construction and in any season: the automatic side of the play-in
+  // round holds the N weakest conference champions, where N is twice the number of games on that
+  // side. Nothing about WHICH teams those are is asserted, because that changes every night.
+  for (const fmt of Object.values(FORMATS)) {
+    const f = buildField(byRating, { format: fmt.key });
+    const bid = new Set(f.bids.map((t) => t.slug));
+    const inPlayIn = f.playIn.flat().filter((t) => bid.has(t.slug)).map((t) => t.slug).sort();
+    const weakest = f.bids.slice().sort((a, b) => a.rating - b.rating)
+      .slice(0, fmt.size - 64).map((t) => t.slug).sort();
+    assert.deepEqual(inPlayIn, weakest,
+      `${fmt.key}: the champions in the play-in are not the weakest champions`);
+  }
+});
+
 test("changing a conference champion changes the field and nothing else breaks", () => {
   const base = buildField(byRating, { format: "f76" });
   const conf = confOf(base.bids[0]);
@@ -353,13 +368,37 @@ test("changing a conference champion changes the field and nothing else breaks",
 
   assert.ok(f.seedList.some((t) => t.slug === upset.slug), "a conference champion is in the field");
   assert.ok(f.bids.some((t) => t.slug === upset.slug), "and it is in as the automatic bid");
-  assert.ok(f.playIn.flat().some((t) => t.slug === upset.slug),
-    "a champion that bad belongs in the play-in round");
   // The team it displaced is still in, because it is now the best team left over for an at-large.
   assert.ok(f.atLarge.some((t) => t.slug === base.bids[0].slug),
     "the conference's best team does not miss the tournament because it lost its final");
+
+  // NOT asserted: that this team lands in the play-in round. It used to be, and it was wrong. The
+  // worst team in the strongest conference is not one of the twelve worst champions in the
+  // country; the bottom of a major league still rates above most one-bid league winners. The
+  // assertion passed by 0.08 of a rating point until a night of games flipped it, which is the
+  // definition of a test measuring the weather. The invariant that actually holds is in the test
+  // above, and the case this one was reaching for is in the test below.
   const { missing, total, dupes } = fieldProblems(f.regions);
   assert.equal(missing, 0);
   assert.deepEqual(dupes, []);
   assert.equal(total, 76);
+});
+
+test("a champion weak enough really does drop into the play-in", () => {
+  // Same idea as above, with a team chosen so the premise is guaranteed rather than hoped for:
+  // the lowest-rated team that is the worst in its own conference. If winning a conference
+  // tournament from there does not put you in the play-in, nothing would.
+  const base = buildField(byRating, { format: "f76" });
+  const worstOfEach = [...new Set(byRating.map(confOf))]
+    .map((c) => byRating.filter((t) => confOf(t) === c).at(-1))
+    .sort((a, b) => a.rating - b.rating);
+  const upset = worstOfEach[0];
+  const threshold = base.bids.slice().sort((a, b) => a.rating - b.rating)[11].rating;
+  assert.ok(upset.rating < threshold,
+    `the chosen team (${upset.slug}, ${upset.rating.toFixed(2)}) is not below the twelfth-weakest `
+    + `champion (${threshold.toFixed(2)}), so this test cannot mean what it says`);
+
+  const f = buildField(byRating, { format: "f76", overrides: { [confOf(upset)]: upset.slug } });
+  assert.ok(f.playIn.flat().some((t) => t.slug === upset.slug),
+    "a champion that bad belongs in the play-in round");
 });
