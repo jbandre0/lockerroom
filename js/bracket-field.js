@@ -106,10 +106,7 @@ export function buildField(teams, { format = "f76", overrides = {}, bids: givenB
   // Pair from the bottom up, so the weakest pairs stay the weakest entries and sink to the lowest
   // seed lines. On a 76-team field that puts the eight worst champions in four games on the 16
   // line and the next four in two games on the 15 line, which is the published structure.
-  const pairs = [];
-  for (const side of [worstBids, worstAtLarge]) {
-    for (let i = 0; i + 1 < side.length; i += 2) pairs.push([side[i], side[i + 1]]);
-  }
+  const pairs = [...pairUp(worstBids), ...pairUp(worstAtLarge)];
   const paired = new Set(pairs.flat().map((t) => t.slug));
 
   // 64 entries: a single team, or a play-in pair that will send one team on. An entry is ranked by
@@ -136,7 +133,10 @@ export function buildField(teams, { format = "f76", overrides = {}, bids: givenB
     confRank.set(t.slug, n);
   }
 
-  const placed = assignRegions(lines, confRank);
+  const confSize = new Map();
+  for (const t of seedList) confSize.set(confOf(t), (confSize.get(confOf(t)) || 0) + 1);
+
+  const placed = assignRegions(lines, confRank, confSize);
   const regions = REGIONS.map((name, r) => ({
     name,
     seeds: placed.map((four, i) => ({ seed: i + 1, teams: four[r].teams.map((t) => t.slug) })),
@@ -150,58 +150,171 @@ export function buildField(teams, { format = "f76", overrides = {}, bids: givenB
 }
 
 /**
+ * Pair a side of the play-in round off, weakest first, without putting two teams from one
+ * conference in the same game.
+ *
+ * Adjacent pairing alone is wrong, and a test caught it on a day's fresh data rather than in
+ * review. Georgia and Kentucky came out eleventh and twelfth among the last at-large teams in, so
+ * they were paired against each other, and that is two things at once. A conference's teams are
+ * not supposed to meet that early under anybody's bracketing principles. And a pair is one entry
+ * that goes into one region as a unit, so an all-SEC game forced two more SEC teams into a region
+ * that already had three, giving five of twelve in one quarter of the bracket.
+ *
+ * So each team takes the nearest partner by rating that is not from its own conference. The
+ * search almost always stops at the first candidate, which keeps the pairs as close in strength
+ * as adjacent pairing made them. The automatic-bid side cannot hit this at all, since there is
+ * exactly one bid per conference, but it runs through the same function so there is only one
+ * pairing rule to reason about.
+ *
+ * Taking the nearest legal partner each time is not enough on its own, because it can paint the
+ * last pair into a corner: on this season's numbers it worked down to Oklahoma State with only
+ * Cincinnati left, both Big 12. So a second pass swaps a stranded pair against its nearest
+ * neighbour, which fixes it whenever any arrangement can, and an arrangement exists unless more
+ * than half the side comes from one conference.
+ */
+function pairUp(side) {
+  const pool = side.slice();                    // ascending by rating
+  const pairs = [];
+  while (pool.length >= 2) {
+    const a = pool.shift();
+    let j = pool.findIndex((b) => confOf(b) !== confOf(a));
+    if (j < 0) j = 0;                           // nothing legal left; the repair pass gets it
+    pairs.push([a, pool.splice(j, 1)[0]]);
+  }
+
+  const clash = (p) => confOf(p[0]) === confOf(p[1]);
+  for (let i = 0; i < pairs.length; i++) {
+    if (!clash(pairs[i])) continue;
+    // Nearest pairs first, so a swap moves a team as little as possible in the seed order.
+    const others = pairs.map((_, k) => k).filter((k) => k !== i)
+      .sort((x, y) => Math.abs(x - i) - Math.abs(y - i));
+    for (const k of others) {
+      let fixed = false;
+      for (const a of [0, 1]) {
+        for (const b of [0, 1]) {
+          const p = pairs[i].slice(), q = pairs[k].slice();
+          [p[a], q[b]] = [q[b], p[a]];
+          if (!clash(p) && !clash(q)) { pairs[i] = p; pairs[k] = q; fixed = true; break; }
+        }
+        if (fixed) break;
+      }
+      if (fixed) break;
+    }
+  }
+  return pairs;
+}
+
+/**
  * Put each seed line's four entries into the four regions.
  *
  * The S-curve alone - first line left to right, second line right to left - ignores the one
  * bracketing principle a reader will notice immediately: the first three teams from a conference
- * go in different regions, and nobody should be stacked beyond that. So each line is placed by
- * trying all twenty-four arrangements and taking the one that collides least with what is already
- * in each region, with a small preference for the plain S-curve so that a line with nothing to
- * resolve lands exactly where the snake would put it.
+ * go in different regions, and nobody should be stacked beyond that.
  *
- * Two things carry extra weight, because the committee's own principles weight them. A collision
- * on the top lines counts for more, since a 1 seed and a 2 seed from one conference in one region
- * is a real complaint and two 14 seeds is not. And a conference's first three teams count for more
- * than its fourth and fifth, which is the principle stated almost literally.
+ * The first version of this walked down the seed lines choosing the best arrangement for each
+ * given the lines above it, and that is not good enough. A greedy pass cannot undo a choice that
+ * only turns out badly later, and across 500 fields built on jittered ratings it left a stacking
+ * violation about one time in sixty. One time in sixty is a broken nightly build every couple of
+ * months, which is worse than it sounds: the failure lands in a data refresh, where it looks like
+ * the data is bad rather than the bracket.
  *
- * This is a greedy pass down the seed lines, not a global optimum, and it cannot always win: a
- * play-in entry carries two teams from two different conferences into one slot, so sometimes the
- * only choice is which collision to take. The real committee has the same problem and the same
- * relief valve, which is that the principles may be relaxed for a league with nine or more teams
- * in the field.
+ * So the greedy pass is now only the starting point, and coordinate descent finishes the job:
+ * each line is re-placed against the whole of the rest of the bracket rather than against the
+ * lines above it, and that repeats until a sweep changes nothing. Each step can only lower the
+ * cost and the cost is bounded below, so it always terminates; the loop is capped anyway, because
+ * a bracket page should not be able to hang on a pathological season.
+ *
+ * Descending from the S-curve alone still got stuck about four times in five hundred, always the
+ * same shape: separating two of a conference's top three needs two lines to move together, and a
+ * search that moves one line at a time cannot see it. So when a descent finishes with a
+ * separation violation still standing, it restarts from shuffled positions and keeps the best
+ * answer. The restarts are seeded from the field itself, so the same field always produces the
+ * same bracket, and they only run in the rare seasons that need them.
  */
-function assignRegions(lines, confRank) {
+function assignRegions(lines, confRank, confSize) {
   const perms = permutations([0, 1, 2, 3]);
-  const seen = REGIONS.map(() => new Map());        // region -> conference -> weight already there
-  const out = [];
-  const tw = (t) => (confRank.get(t.slug) <= 3 ? 2 : 1);   // a conference's first three count double
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const snake = i % 2 === 0 ? [0, 1, 2, 3] : [3, 2, 1, 0];
-    const weight = 1 + Math.max(0, 5 - (i + 1));    // lines 1-4 weigh 5, 4, 3, 2; the rest 1
-    let best = null, bestCost = Infinity;
-    for (const p of perms) {
-      let cost = 0;
-      for (let k = 0; k < 4; k++) {
-        const region = p[k];
-        for (const t of line[k].teams) {
-          cost += weight * tw(t) * (seen[region].get(confOf(t)) || 0);
+
+  // What the cost counts, in the order it cares about them. The first two are the assertions in
+  // tests/bracket.test.mjs; the third is a gentle pull towards balance below the cap, so the
+  // search prefers 3/3/3/3 to 4/4/2/2 even though both are legal; the fourth keeps a line that
+  // has nothing to resolve exactly where the plain snake would put it.
+  const SPLIT_TOP_THREE = 1000, CAP = 100, BALANCE = 1, SNAKE = 0.01;
+  const cap = (c) => Math.ceil(confSize.get(c) / 4) + 1;
+  const ideal = (c) => Math.ceil(confSize.get(c) / 4);
+
+  function cost(rows) {
+    let total = 0;
+    for (let r = 0; r < 4; r++) {
+      const count = new Map(), topThree = new Map();
+      for (const row of rows) {
+        for (const t of row[r].teams) {
+          const c = confOf(t);
+          count.set(c, (count.get(c) || 0) + 1);
+          if (confRank.get(t.slug) <= 3) topThree.set(c, (topThree.get(c) || 0) + 1);
         }
-        if (snake[k] !== region) cost += 0.01;      // stay on the S-curve when nothing is at stake
       }
-      if (cost < bestCost) { bestCost = cost; best = p; }
-    }
-    const row = [null, null, null, null];
-    for (let k = 0; k < 4; k++) {
-      row[best[k]] = line[k];
-      for (const t of line[k].teams) {
-        const m = seen[best[k]];
-        m.set(confOf(t), (m.get(confOf(t)) || 0) + tw(t));
+      for (const [c, n] of topThree) total += SPLIT_TOP_THREE * Math.max(0, n - 1);
+      for (const [c, n] of count) {
+        total += CAP * Math.max(0, n - cap(c));
+        total += BALANCE * Math.max(0, n - ideal(c));
       }
     }
-    out.push(row);
+    for (let i = 0; i < rows.length; i++) {
+      const snake = i % 2 === 0 ? [0, 1, 2, 3] : [3, 2, 1, 0];
+      for (let k = 0; k < 4; k++) if (rows[i][snake[k]] !== lines[i][k]) total += SNAKE;
+    }
+    return total;
   }
-  return out;
+
+  function place(order) {                      // one permutation index per line
+    return lines.map((line, i) => {
+      const p = perms[order[i]];
+      const row = [null, null, null, null];
+      for (let k = 0; k < 4; k++) row[p[k]] = line[k];
+      return row;
+    });
+  }
+
+  function descend(rows) {
+    for (let sweep = 0; sweep < 40; sweep++) {
+      let moved = false;
+      for (let i = 0; i < rows.length; i++) {
+        let best = rows[i], bestCost = cost(rows);
+        for (const p of perms) {
+          const row = [null, null, null, null];
+          for (let k = 0; k < 4; k++) row[p[k]] = lines[i][k];
+          const was = rows[i];
+          rows[i] = row;
+          const c = cost(rows);
+          rows[i] = was;
+          if (c < bestCost - 1e-9) { bestCost = c; best = row; }
+        }
+        if (best !== rows[i]) { rows[i] = best; moved = true; }
+      }
+      if (!moved) break;
+    }
+    return rows;
+  }
+
+  // The S-curve itself, which is already right whenever nothing is in conflict.
+  const snakeOrder = lines.map((_, i) => perms.findIndex(
+    (p) => p.join() === (i % 2 === 0 ? [0, 1, 2, 3] : [3, 2, 1, 0]).join()));
+  let best = descend(place(snakeOrder));
+  let bestCost = cost(best);
+
+  // Only the separation term justifies the extra work; a bracket that is merely a little
+  // lopsided is not worth restarting a search over.
+  if (bestCost >= SPLIT_TOP_THREE) {
+    // Seeded from the field so the same input always gives the same bracket.
+    let x = lines.length * 2654435761 + Math.round(Math.abs(bestCost) * 1000);
+    const rnd = () => ((x = (x * 1103515245 + 12345) & 0x7fffffff) / 0x80000000);
+    for (let attempt = 0; attempt < 24 && bestCost >= SPLIT_TOP_THREE; attempt++) {
+      const rows = descend(place(lines.map(() => Math.floor(rnd() * perms.length))));
+      const c = cost(rows);
+      if (c < bestCost) { bestCost = c; best = rows; }
+    }
+  }
+  return best;
 }
 
 function permutations(a) {

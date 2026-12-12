@@ -344,6 +344,35 @@ test("the 1 seeds are the four best teams, and the regions are snaked", () => {
   assert.ok(cov < 0, `the 1 and 2 seeds should be paired against each other, not with (cov ${cov})`);
 });
 
+test("conference-mates do not meet in the play-in unless the field forces it", () => {
+  // Found by a test on a day's fresh data, not in review: Georgia and Kentucky came out as the
+  // eleventh and twelfth at-large teams in, adjacent pairing put them in a game together, and
+  // because a pair is one entry that enters one region as a unit, that also forced a fifth SEC
+  // team into a region that already had four.
+  //
+  // It is not always avoidable. With n teams on one side of the play-in and m of them from the
+  // biggest conference there, every clash-free game spends at most one of those m, so
+  // max(0, 2m - n) of them have to play each other and that is max(0, 2m - n) / 2 games. The
+  // assertion is that the builder hits that floor exactly, not that it reaches zero, because
+  // zero is a claim about the season rather than about the code.
+  for (const fmt of Object.values(FORMATS)) {
+    const f = buildField(byRating, { format: fmt.key });
+    const bid = new Set(f.bids.map((t) => t.slug));
+    for (const champs of [true, false]) {
+      const games = f.playIn.filter(([a]) => bid.has(a.slug) === champs);
+      const side = games.flat();
+      if (!side.length) continue;
+      const n = new Map();
+      for (const t of side) n.set(confOf(t), (n.get(confOf(t)) || 0) + 1);
+      const floor = Math.max(0, 2 * Math.max(...n.values()) - side.length) / 2;
+      const actual = games.filter(([a, b]) => confOf(a) === confOf(b)).length;
+      assert.equal(actual, floor,
+        `${fmt.key}, ${champs ? "champions" : "at-large"} side: ${actual} same-conference games `
+        + `where ${floor} is forced`);
+    }
+  }
+});
+
 test("the play-in's automatic half is exactly the weakest champions", () => {
   // The invariant, true by construction and in any season: the automatic side of the play-in
   // round holds the N weakest conference champions, where N is twice the number of games on that

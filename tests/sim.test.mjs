@@ -22,6 +22,13 @@ const A = rows.get(strong.id), B = rows.get(mid.id);
 const N = 6000;
 const res = simulate(A, B, { n: N, venue: "neutral", seed: 11 });
 
+// A second, near-even matchup. The drivers can only be measured in a game that is actually in
+// doubt, and the pair above is not: see "a driver's correlation collapses in a blowout" below.
+// The top two teams by rating are the closest thing to a coin flip the season reliably offers.
+const byRating = S.teams.slice().sort((a, b) => b.rating - a.rating);
+const evenRes = simulate(rows.get(byRating[0].id), rows.get(byRating[1].id),
+  { n: N, venue: "neutral", seed: 11 });
+
 test("the probabilities are probabilities", () => {
   assert.ok(res.pA > 0 && res.pA < 1, `pA is ${res.pA}`);
   assert.ok(Math.abs(res.pA + res.pB + res.pTie - 1) < 1e-9, "pA + pB + pTie must be one");
@@ -140,7 +147,15 @@ test("pace is reported in box-score possessions, not engine trips", () => {
 });
 
 test("the drivers correlate with winning in the direction they should", () => {
-  const f = keyFactors(res, { labelA: "A", labelB: "B" });
+  // Measured on the even matchup. This used to run on the lopsided one and passed for a long
+  // time on a correlation of about 0.2, which drifted under the threshold the night Illinois
+  // pulled far enough clear of the median team to win 99.4% of the time. Nothing was wrong with
+  // the engine; the test was asking a question the matchup could not answer.
+  assert.ok(evenRes.pA > 0.35 && evenRes.pA < 0.65,
+    `the two best teams should be a near-even matchup, but pA is ${evenRes.pA.toFixed(3)}; `
+    + "the correlations below mean little otherwise");
+
+  const f = keyFactors(evenRes, { labelA: "A", labelB: "B" });
   assert.ok(f.length >= 10, "every driver should come back");
   const by = Object.fromEntries(f.map((x) => [x.key, x]));
   assert.ok(by.efgA.r > 0.15, `A shooting well should help A, got r=${by.efgA.r.toFixed(3)}`);
@@ -161,6 +176,33 @@ test("the drivers correlate with winning in the direction they should", () => {
         `${d.key} correlates at ${d.r.toFixed(2)} but its win rate barely moves across levels`);
     }
   }
+});
+
+test("a driver's correlation collapses in a blowout, and that is correct", () => {
+  // Worth pinning, because it looks like a defect and is not, and because it is the thing that
+  // broke the test above. How well a team shoots can only correlate with whether it wins while
+  // winning is still in question. At 99% it wins whether it shoots well or not, so the
+  // correlation goes to nothing while the underlying effect is unchanged.
+  //
+  //   Illinois v Houston   pA 60.8%   efgA.r  0.453
+  //   Illinois v UConn     pA 65.9%   efgA.r  0.453
+  //   Illinois v Cincinnati pA 85.0%  efgA.r  0.387
+  //   Illinois v UMass     pA 99.4%   efgA.r  0.117
+  //
+  // So the direction must always hold and only the size may fall away. A page that ranked
+  // drivers across matchups of different closeness would be comparing numbers that are not
+  // comparable; js/pages/matchup.js ranks them within one matchup only.
+  const lopsided = Object.fromEntries(
+    keyFactors(res, { labelA: "A", labelB: "B" }).map((x) => [x.key, x]));
+  const even = Object.fromEntries(
+    keyFactors(evenRes, { labelA: "A", labelB: "B" }).map((x) => [x.key, x]));
+
+  assert.ok(res.pA > evenRes.pA + 0.2, "the two matchups should differ in how close they are");
+  assert.ok(lopsided.efgA.r > 0, "shooting well still helps, however lopsided the game");
+  assert.ok(lopsided.efgB.r < 0, "the opponent shooting well still hurts");
+  assert.ok(even.efgA.r > lopsided.efgA.r,
+    `the closer game should show the stronger correlation: even ${even.efgA.r.toFixed(3)} `
+    + `against lopsided ${lopsided.efgA.r.toFixed(3)}`);
 });
 
 test("the same seed gives the same answer", () => {
