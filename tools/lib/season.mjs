@@ -138,13 +138,35 @@ export function buildSeason({ teams, rows, season, reliability = null, prior = n
     if (moved < 1e-4) break;
   }
   if (!Number.isFinite(HFA) || HFA < 0 || HFA > 10) HFA = 3.5;
-  // Early in a season, home court and schedule cannot be told apart: in December 2026-27 this fit
-  // returned 6.5 points, which is schedule, not home court. Pull it toward a full season's value
-  // by how much evidence there is, and re-solve the ratings on the blended figure.
+
+  // ---- home court while the season is young ----------------------------------------------------
+  //
+  // Early in a season home court and schedule cannot be told apart. December 2026-27 is the case
+  // that matters: this fit returned about 6.0 points against the 3.55 the completed 2025-26 season
+  // produced, and the reason is not noise, it is that non-conference schedules are built out of
+  // strong teams hosting weak ones and the ratings have not seen enough cross-links to subtract
+  // that yet.
+  //
+  // This used to blend, at w = games / (games + 14). At 11.8 games a team that is w = 0.46, so the
+  // published figure came out 4.67: a number that is 46% an estimate the comment directly above it
+  // called schedule rather than home court. Every home prediction in the live season carried about
+  // a point of that. CLAUDE.md says not to use the raw number and a 46% helping is still using it.
+  //
+  // Inverse-variance weighting is the obvious repair and it is the wrong one. With ~1,900 home
+  // games the fitted mean has a standard error near 0.26 points, so weighting by precision would
+  // hand the early fit MORE weight, not less. The error here is bias, not variance, and no amount
+  // of data inside an unbalanced non-conference schedule reduces it.
+  //
+  // So the honest thing is to refuse the estimate rather than dilute it: while the season is too
+  // thin to separate the two effects, carry the prior season's figure unchanged and record that
+  // this is what happened, so the site can say where the number came from instead of calling a
+  // blend "fitted". Once a team has 20 games the schedule has enough conference play in it for the
+  // fit to stand on its own, which is the threshold this branch already used.
   const gamesPerTeam = use.length / Math.max(1, n);
+  let hfaSource = "fitted";
   if (prior?.hfa && gamesPerTeam < 20) {
-    const w = gamesPerTeam / (gamesPerTeam + 14);
-    HFA = w * HFA + (1 - w) * prior.hfa;
+    HFA = prior.hfa;
+    hfaSource = String(prior.season);
     rating = solveRatings(HFA);
   }
 
@@ -289,7 +311,7 @@ export function buildSeason({ teams, rows, season, reliability = null, prior = n
 
   return {
     season, built: new Date().toISOString(), games: use.length / 2, teams: out.length,
-    hfa: HFA, ridge, ramp, prior: prior?.season ?? null,
+    hfa: HFA, hfaSource, ridge, ramp, prior: prior?.season ?? null,
     league: Object.fromEntries(Object.entries(fit).map(([k, v]) => [k, { league: v.league, home: v.home }])),
     reliability: Object.fromEntries(Object.entries(fit).map(([k, v]) => [k, { off: v.k.off, def: v.k.def, rel: v.rel }])),
     teams: out,

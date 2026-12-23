@@ -217,3 +217,30 @@ function corr(a, b) {
   }
   return num / Math.sqrt(da * db);
 }
+
+test("a thin season refuses to fit home court and says whose number it is using", () => {
+  // THE BUG THIS PINS. Home court and schedule are not separable early in a season: the fake
+  // league below hands the stronger team 70% of the home games, exactly as the real December
+  // non-conference schedule does, and on a few games a team the fit cannot tell the two apart.
+  //
+  // This used to blend the thin fit toward the prior at w = games / (games + 14), which on the
+  // real 2026-27 December data published 4.67 points against the 3.55 the completed season
+  // produced: a number that was 46% an estimate the code itself called schedule. Inverse-variance
+  // weighting does not help, because the error is bias and not noise. So a thin season now carries
+  // the prior's figure unchanged and records that it did, which is what lets the home page stop
+  // captioning it "fitted, not assumed".
+  const thin = build(fakeLeague({ gamesEach: 12, hfa: 3.5, seed: 11 }), {
+    minGames: 1,
+    prior: { season: 2026, hfa: 3.55, teams: [] },
+  });
+  assert.equal(thin.hfa, 3.55, `a thin season must carry the prior's home edge, got ${thin.hfa}`);
+  assert.equal(thin.hfaSource, "2026", "a carried-over figure must say which season it came from");
+
+  // And a full season still fits its own, so this is not a blanket surrender to the prior.
+  const full = build(fakeLeague({ gamesEach: 30, hfa: 3.5, seed: 11 }), {
+    prior: { season: 2026, hfa: 3.55, teams: [] },
+  });
+  assert.equal(full.hfaSource, "fitted", "a full season should fit its own home edge");
+  assert.ok(Math.abs(full.hfa - 3.5) < 1.2, `fitted home edge ${full.hfa.toFixed(2)}, truth 3.5`);
+  assert.notEqual(full.hfa, 3.55, "a full season's figure should be its own, not the prior's");
+});

@@ -16,7 +16,11 @@
 //
 //   input  / true   is the shrinkage in tools/aggregate.mjs. Too small and the model has thrown
 //                   away real differences; too big and it has kept luck and called it skill.
+//                   Measured on the column BEFORE any gain this tool wrote, or the measurement
+//                   becomes a measurement of its own last answer. It did, and it oscillated.
 //   sim    / input  is the ENGINE's gain. One means a knob arrives at the other end unchanged.
+//                   Measured on the column AS FED, gain included, because that is what produced
+//                   sim. These two denominators are different on purpose.
 //   sim    / true   is what a reader of the site actually sees, and the product of the other two.
 //
 // Writes data/dispersion.json, and with --write puts the engine-gain corrections into
@@ -53,6 +57,10 @@ const S = read(`data/seasons/${season}.json`);
 const cal = read("data/calibration.json");
 const games = read(`data/raw/${season}-games.json`).games.filter((g) => g.final);
 const rows = rowsFor(S.teams, cal, { hfa: S.hfa });
+// The same rows with any gain this tool wrote previously taken back out. The engine is measured on
+// `rows`, because that is what it is fed; the shrinkage in tools/aggregate.mjs is measured on
+// `rowsRaw`, because that is what aggregate.mjs produced. See the note on `fed` and `raw` below.
+const rowsRaw = rowsFor(S.teams, { ...cal, gain: {}, mu: {} }, { hfa: S.hfa });
 
 // knob -> [engine row column, reliability key in the season file, how to read it off a sim box]
 const KNOB = {
@@ -95,31 +103,48 @@ const spearmanBrown = (r) => (2 * r) / (1 + r);
 // ---- the three spreads, per knob --------------------------------------------------------------
 const out = {};
 console.log(`dispersion ${season}: ${played} games, ${SIMS} sims each\n`);
-console.log("knob    input    true     sim      input/true  sim/input  sim/true  verdict");
+console.log("knob    input      fed    true     sim      input/true  sim/fed  sim/true  verdict");
 for (const [knob, [col, relKey, readBox]] of Object.entries(KNOB)) {
   const rel = S.reliability?.[relKey]?.rel?.off;
   const sp = cal.spread?.[{ tov: "to", stl: "st" }[knob] || knob];
   if (!(rel > 0) || !sp) { console.log(`  ${knob.padEnd(6)} (no reliability or no spread on file)`); continue; }
-  const inputs = S.teams.map((t) => rows.get(t.id)[IX[col]]);
+  // TWO INPUT SPREADS, NOT ONE, AND THE DIFFERENCE IS THE WHOLE BUG THIS FIXES.
+  //
+  // `fed` is the column as the engine received it on this run, gain and all, and it is the only
+  // thing sdSim can be divided by to get the engine's gain. `raw` is the column as
+  // tools/aggregate.mjs produced it, with any stored gain divided back out, and it is the only
+  // thing that answers "is the shrinkage right", because that question is about aggregate.mjs and
+  // has nothing to do with what this tool wrote last time.
+  //
+  // Reading both off `fed` is what made this tool disown its own work. Steals were corrected by
+  // 0.57, which is exactly what the tool asked for; the narrowed column then measured at 0.61 of
+  // true skill, which tripped the "input too narrow" gate, so `correctable` went false and the
+  // next --write deleted the gain. Delete it and the ratio returns to 1.06, the gate passes, and
+  // the gain goes back on. A tool whose verdict is a function of its own last answer oscillates
+  // forever and the published state depends on how many times somebody ran it. Measured on
+  // 2025-26: 1.1574 raw against 0.6612 fed, 1.062 against 0.607 of true skill.
+  const fed = S.teams.map((t) => rows.get(t.id)[IX[col]]);
+  const raw = S.teams.map((t) => rowsRaw.get(t.id)[IX[col]]);
   const sims = S.teams.map((t) => tot.get(t.id)).filter((t) => t.G > 0).map((t) => readBox(perGame(t)));
-  const sdInput = sd(inputs), sdSim = sd(sims);
+  const sdInput = sd(raw), sdFed = sd(fed), sdSim = sd(sims);
   const sdTrue = sp.sdReal * Math.sqrt(spearmanBrown(rel));
-  const engineGain = sdSim / sdInput, inputRatio = sdInput / sdTrue;
+  const engineGain = sdSim / sdFed, inputRatio = sdInput / sdTrue;
   // A gain correction is only honest where the input spread is already right. 10% is the slack:
   // below that the input is close enough that what is left is the engine's doing.
   const correctable = Math.abs(inputRatio - 1) < 0.10 && Math.abs(engineGain - 1) >= 0.05
     && !MARGIN_CRITICAL[knob];
   out[knob] = {
-    sdInput, sdTrue, sdSim, inputRatio, engineGain, netRatio: sdSim / sdTrue,
-    mu: meanOf(inputs), correctable,
+    sdInput, sdFed, sdTrue, sdSim, inputRatio, fedRatio: sdFed / sdTrue,
+    engineGain, netRatio: sdSim / sdTrue,
+    mu: meanOf(raw), correctable,
     verdict: correctable ? (engineGain > 1 ? "engine amplifies" : "engine compresses")
       : MARGIN_CRITICAL[knob] && Math.abs(engineGain - 1) >= 0.05 ? "engine amplifies, correction refused"
         : Math.abs(inputRatio - 1) >= 0.10 ? (inputRatio < 1 ? "input too narrow" : "input too wide")
           : "within tolerance",
   };
   const o = out[knob];
-  console.log(`  ${knob.padEnd(6)} ${sdInput.toFixed(3).padStart(7)} ${sdTrue.toFixed(3).padStart(7)} ${sdSim.toFixed(3).padStart(7)}`
-    + ` ${inputRatio.toFixed(2).padStart(11)} ${engineGain.toFixed(2).padStart(10)} ${o.netRatio.toFixed(2).padStart(9)}  ${o.verdict}`);
+  console.log(`  ${knob.padEnd(6)} ${sdInput.toFixed(3).padStart(7)} ${sdFed.toFixed(3).padStart(7)} ${sdTrue.toFixed(3).padStart(7)} ${sdSim.toFixed(3).padStart(7)}`
+    + ` ${inputRatio.toFixed(2).padStart(11)} ${engineGain.toFixed(2).padStart(8)} ${o.netRatio.toFixed(2).padStart(9)}  ${o.verdict}`);
 }
 
 // Two large errors that happen to cancel are worth naming: they will not stay cancelled.
@@ -146,9 +171,16 @@ if (WRITE) {
       if (cal.gain[knob] != null) console.log(`  ${knob}: gain removed (${o.verdict})`);
       delete cal.gain[knob]; delete cal.mu[knob]; continue;
     }
-    // Compose with whatever gain is already on file, because sdSim was produced WITH it.
+    // Compose with whatever gain is already on file, because sdSim was produced WITH it. Divide by
+    // the END-TO-END ratio, not by the engine's gain: the target is sim == true, and sim/true is
+    // the only one of the three ratios that measures the distance left to it. Dividing by
+    // sim/fed assumes the column arriving at the engine was already the right width, which is true
+    // on the first pass (no gain on file) and false on every pass after it, so the second run
+    // overshot - steals would have gone from 0.571 to 0.264 chasing a target they were already
+    // within 31% of. Inside the `correctable` gate the input spread is right to within 10%, so the
+    // two divisors agree on the first pass and this one keeps converging afterwards.
     const prior = cal.gain[knob] ?? 1;
-    cal.gain[knob] = prior / o.engineGain;
+    cal.gain[knob] = prior / o.netRatio;
     cal.mu[knob] = o.mu;
     applied.push(`${knob} ${cal.gain[knob].toFixed(3)}`);
   }

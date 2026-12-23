@@ -173,7 +173,10 @@ node tools/backtest.mjs 2026
 ```
 
 The three tools that measure what the engine gets wrong. None of them changes anything unless you
-pass `--write`:
+pass `--write`, and only `dispersion` has anything to write: it owns `gain` and `mu` in
+`data/calibration.json`, the per-knob *spread* corrections, which `calibrate` carries forward
+untouched rather than refitting. The two tools fit two different things into the same file, so run
+`dispersion --write` only when you mean to change how far apart the engine puts teams.
 
 ```bash
 node tools/separation.mjs 2026

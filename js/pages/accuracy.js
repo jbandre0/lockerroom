@@ -184,7 +184,7 @@ function render(A, C, idx, EG, D, P) {
         team is. The input is now narrowed by the measured amount, which brings that to
         ${D ? f2(D.knobs.stl.netRatio) : "1.32"}. It does not go all the way, and the reason is
         worth stating: narrowing the input to
-        ${D ? f2(D.knobs.stl.inputRatio) : "0.61"} of true skill only moved the output to
+        ${D ? f2(D.knobs.stl.fedRatio) : "0.61"} of true skill only moved the output to
         ${D ? f2(D.knobs.stl.netRatio) : "1.32"}, so roughly two thirds of a steal a game of the
         engine's spread does not come from the steal input at all. Closing the rest would mean
         feeding it a steal column no real league resembles, which is a worse lie than the one it

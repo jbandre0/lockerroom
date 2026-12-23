@@ -22,7 +22,7 @@
 // engine's transfer function. Per-team accuracy is then measured on games the fit never saw
 // (tools/backtest.mjs).
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { matchup, playTracked, makeRng, IX } from "../js/engine-lr.js";
 import { rowFor, rowsFor, KNOBS, EMERGENT } from "../js/model.js";
 
@@ -178,9 +178,28 @@ for (const out of ["pts", "tempo", "p3", "p2", "ft", "to", "st", "tpr", "ftr", "
   console.log(`  ${out.padEnd(6)} correlation ${c.toFixed(3)}   spread real ${sdR.toFixed(3)} vs sim ${sdS.toFixed(3)} (${(100 * sdS / sdR - 100 >= 0 ? "+" : "")}${(100 * sdS / sdR - 100).toFixed(0)}%)`);
 }
 
-const cal = { season, built: new Date().toISOString(), iters: ITERS, sims: SIMS, damp: DAMP, hfa: S.hfa, corr, slope, z3, league: REAL, check, spread };
+// CARRY THE SPREAD CORRECTIONS FORWARD. This tool fits `corr`, the level correction, and used to
+// write a brand new object, which silently dropped `gain` and `mu` - the SPREAD corrections, which
+// tools/dispersion.mjs --write fits separately and which js/model.js reads from the same file.
+// Following the rebuild order in README.md therefore removed the steal gain and left the accuracy
+// page claiming a correction that was no longer applied. It failed loudly, because
+// tests/engine-lr.test.mjs asserts the gain is on file, but a rebuild should not need a second
+// tool run to get back to a passing suite.
+//
+// They are two different fits of two different things, so a refit of one must not clear the other.
+// To change a gain, run tools/dispersion.mjs --write; it owns these two keys and is the only
+// thing that writes them.
+const prev = existsSync("data/calibration.json")
+  ? JSON.parse(readFileSync("data/calibration.json", "utf8")) : {};
+const gain = prev.gain || {}, mu = prev.mu || {};
+const kept = Object.keys(gain);
+console.log(kept.length
+  ? `\ncarrying forward the spread corrections from tools/dispersion.mjs: ${kept.map((k) => `${k} ${gain[k].toFixed(3)}`).join(", ")}`
+  : "\nno spread corrections on file to carry forward (tools/dispersion.mjs --write writes them)");
+
+const cal = { season, built: new Date().toISOString(), iters: ITERS, sims: SIMS, damp: DAMP, hfa: S.hfa, corr, slope, z3, gain, mu, league: REAL, check, spread };
 writeFileSync("data/calibration.json", JSON.stringify(cal, null, 1));
-console.log("\nwrote data/calibration.json");
+console.log("wrote data/calibration.json");
 
 function sd(a) { const m = a.reduce((s, v) => s + v, 0) / a.length; return Math.sqrt(a.reduce((s, v) => s + (v - m) ** 2, 0) / a.length); }
 function corrOf(a, b) {

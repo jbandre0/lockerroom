@@ -31,7 +31,7 @@ function render(idx, id, S, acc, preds) {
       ${tile("Season", esc(meta.label), meta.complete ? "complete" : `through ${esc(meta.lastDate || "")}`)}
       ${tile("Games read", meta.games.toLocaleString(), "with full box scores")}
       ${tile("Teams", String(meta.teams), "Division I")}
-      ${tile("Home court", `${f1(meta.hfa)} pts`, "fitted, not assumed")}
+      ${tile("Home court", `${f1(meta.hfa)} pts`, hfaNote(meta, idx))}
       ${acc ? tile("Out-of-sample", pct(acc.models.engine.acc, 1), `${acc.n.toLocaleString()} games tested`) : ""}
       ${acc ? tile("Margin error", `${f1(acc.models.engine.marginMAE)} pts`, "average miss") : ""}
     </div>`;
@@ -137,6 +137,18 @@ function gameRow(S, g, done) {
     ${result}
     <td class="num" style="width:30px"><a class="golink" href="${esc(href)}" aria-label="${esc(label)}" title="${esc(label)}">&rarr;</a></td>
   </tr>`;
+}
+
+/**
+ * Where the home-court number came from. It is only "fitted" when this season fitted it. While a
+ * season is too thin to tell home court apart from schedule, tools/lib/season.mjs carries the
+ * previous season's figure over rather than blending toward it, and the tile has to say so: the
+ * caption used to read "fitted, not assumed" above a number that was mostly last year's.
+ */
+function hfaNote(meta, idx) {
+  if (!meta.hfaSource || meta.hfaSource === "fitted") return "fitted, not assumed";
+  const from = idx.seasons.find((s) => String(s.season) === String(meta.hfaSource));
+  return `carried over from ${esc(from ? from.label : meta.hfaSource)}`;
 }
 
 function tile(k, v, n) { return `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="n">${n || ""}</div></div>`; }

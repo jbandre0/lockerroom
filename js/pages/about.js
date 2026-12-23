@@ -16,6 +16,12 @@ try {
   fail(out, e);
 }
 
+/** A season's display label ("2025-26") from its id, so a number can say which season it is. */
+function seasonLabel(idx, season) {
+  const s = idx.seasons.find((x) => String(x.season) === String(season));
+  return s ? s.label : String(season);
+}
+
 function render(C, A, idx, S) {
   const rel = S.reliability;
   const relRows = [
@@ -69,10 +75,18 @@ function render(C, A, idx, S) {
       <p class="note">solved by alternating weighted least squares, weighting each game by its
       possession count, until the effects stop moving. The same machinery produces home-court
       advantage, and that detail matters more than it sounds. The raw home scoring margin in
-      ${esc(String(C.season))} was about 5.7 points, which is wrong, because strong teams host weak
-      opponents more often than the reverse. Fitting the home effect <i>jointly with the ratings</i>
-      so that schedule is held constant gives <b>${f1(C.hfa)} points</b>, which is what college
+      ${esc(seasonLabel(idx, C.season))} was about 5.7 points, which is wrong, because strong teams
+      host weak opponents more often than the reverse. Fitting the home effect <i>jointly with the
+      ratings</i> so that schedule is held constant gives
+      <b>${f1(C.hfa)} points for ${esc(seasonLabel(idx, C.season))}</b>, which is what college
       basketball actually is.</p>
+      <p class="note">That figure is the one the engine is calibrated on, and it comes from a
+      <b>completed</b> season. A season still being played cannot produce its own: home court and
+      schedule are not separable until there is enough conference play to link the teams together,
+      and the December fit for ${esc(seasonLabel(idx, idx.current))} came out around 6 points, which
+      is schedule. So until a team has twenty games the model carries the last completed season's
+      figure over unchanged rather than blending toward it, and the home page says which it is
+      showing. An estimate this site cannot yet make is better refused than diluted.</p>
     </section>
 
     <section class="card">

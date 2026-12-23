@@ -39,7 +39,9 @@ if (!payload) { console.error("no usable games"); process.exit(1); }
 
 mkdirSync("data/seasons", { recursive: true });
 writeFileSync(`data/seasons/${season}.json`, JSON.stringify(payload));
-console.log(`  ${payload.teams.length} teams, home-court advantage ${payload.hfa.toFixed(2)} points`);
+console.log(`  ${payload.teams.length} teams, home-court advantage ${payload.hfa.toFixed(2)} points`
+  + (payload.hfaSource === "fitted" ? " (fitted on this season)"
+    : ` (carried over from ${payload.hfaSource}: this season is too thin to separate home court from schedule)`));
 if (!relFrom) {
   for (const [k, v] of Object.entries(payload.reliability)) {
     if (v.rel) console.log(`    ${k.padEnd(6)} signal in a half: off ${(v.rel.off * 100).toFixed(0)}%  def ${(v.rel.def * 100).toFixed(0)}%`);

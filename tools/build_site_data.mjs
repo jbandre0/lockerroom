@@ -23,15 +23,37 @@ for (const s of seasons) {
     const { games } = JSON.parse(readFileSync(gamesPath, "utf8"));
     const known = new Set(S.teams.map((t) => t.id));
     const ok = (g) => known.has(g.home.id) && known.has(g.away.id);
-    const finals = games.filter((g) => g.final && ok(g) && g.home.pts != null);
-    lastDate = finals.length ? finals[finals.length - 1].date : null;
+
+    // WHAT COUNTS AS PLAYED. ESPN flags cancelled and postponed games `final` with a 0-0 score and
+    // no box score: there are seven in the 2026-27 feed. A filter of `pts != null` lets all seven
+    // through, because 0 is not null. One of them was dated 16 days past the last real game, so it
+    // became `lastDate` and the home page announced a season running through a date on which
+    // nothing had been played, with the 0-0 itself shown in the recent-results table complete with
+    // a tick or a cross (0 > 0 is false, so it scored as an away win).
+    //
+    // So "played" here is the same join tools/lib/season.mjs uses for the ratings: a game needs a
+    // box score. The site and the ratings now disagree about nothing. The score check is the
+    // fallback for a season whose box file has not been pulled yet.
+    const boxPath = `data/raw/${s}-box.json`;
+    const box = existsSync(boxPath) ? JSON.parse(readFileSync(boxPath, "utf8")) : null;
+    const played = (g) => (box ? !!box[g.id] : (g.home.pts ?? 0) + (g.away.pts ?? 0) > 0);
+    const finals = games.filter((g) => g.final && ok(g) && g.home.pts != null && played(g));
+
+    // By date, not by array position: the raw feed happens to arrive sorted and nothing guarantees
+    // it stays that way, and a single out-of-order row would move the season's headline date.
+    lastDate = finals.reduce((m, g) => (m === null || g.date > m ? g.date : m), null);
+
+    // Both lists are "the N nearest the present", so both are taken in date order rather than in
+    // whatever order the feed arrived in.
+    const byDate = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
 
     // games with no result yet are the schedule ahead
     upcoming = games
       .filter((g) => !g.final && ok(g))
+      .sort(byDate)
       .slice(0, 400)
       .map((g) => ({ id: g.id, date: g.date, h: g.home.id, a: g.away.id, n: g.neutral ? 1 : 0 }));
-    recent = finals.slice(-180).reverse()
+    recent = finals.slice().sort(byDate).slice(-180).reverse()
       .map((g) => ({ id: g.id, date: g.date, h: g.home.id, a: g.away.id, n: g.neutral ? 1 : 0, hp: g.home.pts, ap: g.away.pts }));
   }
 
@@ -40,7 +62,7 @@ for (const s of seasons) {
 
   // a light team list: everything a table needs, nothing a table does not
   const light = {
-    season: s, hfa: S.hfa, built: S.built, games: S.games,
+    season: s, hfa: S.hfa, hfaSource: S.hfaSource ?? "fitted", built: S.built, games: S.games,
     teams: S.teams.map((t) => ({
       id: t.id, slug: t.slug, name: t.name, short: t.short, abbrev: t.abbrev, conf: t.conf,
       confShort: t.confShort, logo: t.logo, rank: t.rank, rating: t.rating, sos: t.sos,
@@ -56,7 +78,7 @@ for (const s of seasons) {
 
   meta.push({
     id: String(s), season: s, label: label(s), teams: S.teams.length, games: S.games,
-    hfa: S.hfa, built: S.built, lastDate,
+    hfa: S.hfa, hfaSource: S.hfaSource ?? "fitted", built: S.built, lastDate,
     complete: upcoming.length === 0 && S.games > 4000,
   });
 }
