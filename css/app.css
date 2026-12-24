@@ -397,6 +397,9 @@ body.tour-open { overflow: hidden; }
 .tour-body { color: var(--text-2); font-size: 14.5px; line-height: 1.55; }
 .tour-body em { color: var(--text-1); font-style: normal; font-weight: 600; }
 .tour-go { display: inline-block; margin-top: 10px; font-size: 13.5px; color: var(--brand); }
+/* An author `display` beats the user agent's [hidden] { display: none }, so a hidden link kept
+   showing. Anything given a display here has to opt back out explicitly. */
+.tour-go[hidden] { display: none; }
 
 .tour-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px;
   margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--surface-3); }

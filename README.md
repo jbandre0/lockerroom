@@ -139,7 +139,9 @@ npm test
 npm run doctor
 ```
 
-A first-visit tour (`js/tour.js`) opens once per browser session and explains the seven pages.
+A first-visit tour (`js/tour.js`) opens once per browser session and covers all seven pages.
+Coverage is a test, not a promise: `tests/tour.test.mjs` fails if a page exists with no step for
+it, because once-per-visit is only defensible if one visit shows you the whole site.
 Ticking "Don't show this again" writes `lr-tour-done` to `localStorage` and it never opens by
 itself again on that browser; the footer link reopens it either way. Both keys are per-browser
 and per-device, because the site has no accounts, so clearing site data brings the tour back.

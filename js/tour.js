@@ -31,11 +31,26 @@ const STEPS = [
       hand-set, and nothing is scraped from somebody else's model.`,
   },
   {
+    title: "The home page is tonight",
+    body: `Every game on the slate with a win probability, a spread and a total, next to the
+      current top 25. If you only ever look at one page, it is probably this one.`,
+    at: ".nav a[href='index.html']",
+    page: "index.html",
+  },
+  {
     title: "Rankings are opponent-adjusted",
-    body: `A team that has played nobody is not rewarded for it. Ratings are solved jointly with
-      home-court advantage, so beating a good team on the road counts for what it is worth.`,
+    body: `All 365 Division I teams, not a top 25 with everyone else lumped together. A team that
+      has played nobody is not rewarded for it: ratings are solved jointly with home-court
+      advantage, so beating a good team on the road counts for what it is worth.`,
     at: ".nav a[href='rankings.html']",
     page: "rankings.html",
+  },
+  {
+    title: "Every team has its own page",
+    body: `Click any team name, anywhere on the site. You get where they rank in each skill, what
+      the schedule has actually been, and what the model expects next.`,
+    at: "a.team",
+    page: "team.html",
   },
   {
     title: "A matchup gives you the whole distribution",
@@ -47,22 +62,32 @@ const STEPS = [
   {
     title: "The bracket is solved exactly, then checked",
     body: `Every path through the field is computed directly rather than sampled, and then a
-      separate Monte Carlo run is used to confirm the exact answer. Both are shown.`,
+      separate Monte Carlo run confirms the exact answer. Both are shown, because a number you
+      cannot check is a number you should not trust.`,
     at: ".nav a[href='bracket.html']",
     page: "bracket.html",
   },
   {
     title: "Start here if you only read one page",
     body: `The accuracy page is the argument. It is walk-forward and out of sample, so the model
-      is only ever scored on games it had not seen, and the page lists what the engine gets
+      is only ever scored on games it had not seen, and it lists what the engine gets
       <em>wrong</em> as plainly as what it gets right.`,
     at: ".nav a[href='accuracy.html']",
     page: "accuracy.html",
   },
   {
-    title: "Every chart has a table behind it",
-    body: `Open "Show the numbers" under any figure. Nothing on this site is colour-only, and no
-      claim is made that you cannot go and check yourself.`,
+    title: "And the About page shows the working",
+    body: `How a possession is simulated, which inputs are calibrated and which are left alone,
+      how much of each statistic is real skill rather than luck, and where the numbers come from.`,
+    at: ".nav a[href='about.html']",
+    page: "about.html",
+  },
+  {
+    title: "Two last things",
+    body: `Every chart has a table behind it &mdash; open "Show the numbers" under any figure, as
+      nothing here is colour-only. And this button switches between dark and light, which the
+      browser remembers.`,
+    at: "#themeBtn",
   },
 ];
 
