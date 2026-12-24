@@ -19,6 +19,7 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { buildSeason, teamGames, F } from "./lib/season.mjs";
+import { stamp } from "./lib/provenance.mjs";
 import { matchup, playTracked, makeRng } from "../js/engine-lr.js";
 import { rowFor } from "../js/model.js";
 
@@ -215,6 +216,7 @@ const calFingerprint = {
 const out = {
   season, built: new Date().toISOString(), sims: SIMS, step: STEP, slices,
   calibration_used: calFingerprint,
+  sources: stamp([`data/seasons/${season}.json`, "data/calibration.json", `data/raw/${season}-games.json`, `data/raw/${season}-box.json`]),
   firstCutoff: firstCut, cutoffs: cutoffs.length, n: preds.length,
   models: { engine, ratingOnly, homeAlways }, totals, calibration: bins,
   highConfidence: { n: dogs.length, upsets: dogWins, rate: dogWins / Math.max(1, dogs.length),

@@ -1,6 +1,6 @@
 {
  "season": 2026,
- "built": "2026-12-24T02:17:40.762Z",
+ "built": "2026-12-24T14:07:51.028Z",
  "realGames": 5723,
  "simGames": 45896,
  "simsPerGame": 8,
@@ -189,5 +189,14 @@
    "sim": 0.535907268607286,
    "noLate": 0.536125152518738
   }
- ]
+ ],
+ "sources": {
+  "at": "2026-12-24T14:07:51.031Z",
+  "files": {
+   "data/seasons/2026.json": "sha256:e1cc82add65c05c4bce3087fb3dd7354",
+   "data/calibration.json": "sha256:bb57aa4393a75d4cc711cf5ad66a8967",
+   "data/raw/2026-games.json": "sha256:a610942d16113b22447f036384009c97",
+   "data/raw/2026-periods.json": "sha256:a8e88f10527b4ee44331bc821db3b2e0"
+  }
+ }
 }

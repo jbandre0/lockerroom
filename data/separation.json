@@ -1,6 +1,6 @@
 {
  "season": "2026",
- "built": "2026-12-24T02:16:53.478Z",
+ "built": "2026-12-24T14:07:30.888Z",
  "sims": 16,
  "games": 5737,
  "late": true,
@@ -79,6 +79,14 @@
    "engineSd": 13.221956811117417,
    "excessNoise": 0.1439962170126201,
    "blowoutSim": 0.5362776712567544
+  }
+ },
+ "sources": {
+  "at": "2026-12-24T14:07:48.580Z",
+  "files": {
+   "data/seasons/2026.json": "sha256:e1cc82add65c05c4bce3087fb3dd7354",
+   "data/calibration.json": "sha256:bb57aa4393a75d4cc711cf5ad66a8967",
+   "data/raw/2026-games.json": "sha256:a610942d16113b22447f036384009c97"
   }
  }
 }

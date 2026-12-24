@@ -9,6 +9,7 @@
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { buildSeason, teamGames } from "./lib/season.mjs";
+import { stamp } from "./lib/provenance.mjs";
 
 const args = process.argv.slice(2);
 const season = Number(args.find((a) => /^\d{4}$/.test(a)) || 2026);
@@ -28,6 +29,10 @@ if (relFrom) console.log(`  borrowing per-stat reliability from season ${relFrom
 const rows = teamGames({ games, box, byId });
 console.log(`season ${season}: ${rows.length / 2} D-I vs D-I games with a box`);
 
+const sourceFiles = [`data/raw/${season}-games.json`, `data/raw/${season}-box.json`, "data/raw/teams.json"];
+if (prior) sourceFiles.push(`data/seasons/${prior.season}.json`);
+if (relFrom) sourceFiles.push(`data/seasons/${relFrom.season}.json`);
+
 const payload = buildSeason({
   teams, rows, season,
   reliability: relFrom?.reliability || null,
@@ -39,6 +44,7 @@ const payload = buildSeason({
 if (!payload) { console.error("no usable games"); process.exit(1); }
 
 mkdirSync("data/seasons", { recursive: true });
+payload.sources = stamp(sourceFiles);
 writeFileSync(`data/seasons/${season}.json`, JSON.stringify(payload));
 console.log(`  ${payload.teams.length} teams, home-court advantage ${payload.hfa.toFixed(2)} points`
   + (payload.hfaSource === "fitted" ? " (fitted on this season)"

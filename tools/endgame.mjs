@@ -16,6 +16,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { matchup, playTracked, makeRng } from "../js/engine-lr.js";
 import { rowsFor } from "../js/model.js";
+import { stamp } from "./lib/provenance.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const args = process.argv.slice(2);
@@ -111,6 +112,7 @@ const out = {
                   noLate: band(noLate, noLateN, b.lo, b.hi) })),
 };
 
+out.sources = stamp([`data/seasons/${season}.json`, "data/calibration.json", `data/raw/${season}-games.json`, periodsPath]);
 fs.writeFileSync(path.join(ROOT, "data/endgame.json"), `${JSON.stringify(out, null, 1)}\n`);
 
 console.log(`${season}: ${realN.toLocaleString()} real games, ${simN.toLocaleString()} simulated`);

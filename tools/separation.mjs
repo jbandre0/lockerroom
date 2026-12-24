@@ -34,6 +34,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { matchup, playTracked, makeRng } from "../js/engine-lr.js";
 import { rowsFor } from "../js/model.js";
+import { stamp } from "./lib/provenance.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const args = process.argv.slice(2);
@@ -147,5 +148,6 @@ if (VARIANTS) {
   }
 }
 
+out.sources = stamp([`data/seasons/${season}.json`, "data/calibration.json", `data/raw/${season}-games.json`]);
 fs.writeFileSync(path.join(ROOT, "data/separation.json"), JSON.stringify(out, null, 1));
 console.log("\nwrote data/separation.json");

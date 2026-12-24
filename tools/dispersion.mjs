@@ -39,6 +39,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { matchup, playTracked, makeRng, IX } from "../js/engine-lr.js";
 import { rowsFor } from "../js/model.js";
+import { stamp } from "./lib/provenance.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const args = process.argv.slice(2);
@@ -158,8 +159,12 @@ for (const [k, o] of Object.entries(out)) {
   }
 }
 
+// `out` is the per-knob map; the stamp belongs on the file, not inside knobs.
 fs.writeFileSync(path.join(ROOT, "data/dispersion.json"),
-  JSON.stringify({ season, built: new Date().toISOString(), sims: SIMS, games: played, knobs: out }, null, 1));
+  JSON.stringify({
+    season, built: new Date().toISOString(), sims: SIMS, games: played, knobs: out,
+    sources: stamp([`data/seasons/${season}.json`, "data/calibration.json"]),
+  }, null, 1));
 console.log("\nwrote data/dispersion.json");
 
 if (WRITE) {

@@ -136,6 +136,24 @@ npm test
 ```
 
 ```bash
+npm run doctor
+```
+
+`doctor` answers a question the tests cannot: is anything in `data/` describing inputs that have
+since moved? Every tool that writes an artifact records the SHA-256 of what it read, and the
+doctor re-hashes and reports what has drifted, with the command that rebuilds it. It exists
+because `data/accuracy.json` was once built, then `dispersion --write` changed
+`data/calibration.json` under it, and the Accuracy page published an out-of-sample record for a
+model that had stopped existing. Nothing failed; a stale artifact is valid JSON with a plausible
+date on it. `npm test` runs it.
+
+`data/calibration.json` is the one artifact without a stamp, deliberately: re-running
+`calibrate` refits against a fresh random draw and would move every published number, so it is
+checked by agreement instead, against the home-court figure and league averages it copies out of
+the season file. The doctor says which artifacts it cannot check rather than passing them in
+silence.
+
+```bash
 python3 -m http.server 8000
 ```
 
