@@ -20,6 +20,11 @@ export const PAGES = [
 
 const THEME_KEY = "lr-theme";
 
+// The tour lives in its own module and hooks in here, so every page gets it without seven
+// separate call sites to keep in step. It opens once per visit and never again once the reader
+// ticks the box; js/tour.js explains the two storage keys.
+import { maybeStartTour, startTour, tourDismissed } from "./tour.js";
+
 export function shell({ page }) {
   const saved = localStorage.getItem(THEME_KEY);
   if (saved) document.documentElement.dataset.theme = saved;
@@ -50,8 +55,13 @@ export function shell({ page }) {
   f.className = "foot";
   f.innerHTML = `<div class="wrap">Locker Room simulates real college basketball from public ESPN box scores.
     Team names and logos belong to their schools and are used only to identify teams.
-    Every accuracy figure on this site comes from <a href="accuracy.html">out-of-sample testing</a>.</div>`;
+    Every accuracy figure on this site comes from <a href="accuracy.html">out-of-sample testing</a>.
+    <button type="button" class="linkbtn" id="tourBtn">Take the tour</button>${tourDismissed()
+      ? ` <span class="dim">(it is switched off for this browser; this link still opens it)</span>` : ""}</div>`;
   document.body.append(f);
+  f.querySelector("#tourBtn").onclick = startTour;
+
+  maybeStartTour();
 }
 
 // ---- formatting ------------------------------------------------------------------------------

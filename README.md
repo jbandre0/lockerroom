@@ -139,6 +139,11 @@ npm test
 npm run doctor
 ```
 
+A first-visit tour (`js/tour.js`) opens once per browser session and explains the seven pages.
+Ticking "Don't show this again" writes `lr-tour-done` to `localStorage` and it never opens by
+itself again on that browser; the footer link reopens it either way. Both keys are per-browser
+and per-device, because the site has no accounts, so clearing site data brings the tour back.
+
 `doctor` answers a question the tests cannot: is anything in `data/` describing inputs that have
 since moved? Every tool that writes an artifact records the SHA-256 of what it read, and the
 doctor re-hashes and reports what has drifted, with the command that rebuilds it. It exists

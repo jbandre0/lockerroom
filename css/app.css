@@ -360,3 +360,60 @@ tr.rowlink:hover .golink, .golink:focus-visible { opacity: 1; color: var(--serie
 .hoopmark { width: 76px; height: 76px; border-radius: 50%; flex: none; display: block; }
 @media (max-width: 760px) { .hoopmark { width: 56px; height: 56px; } }
 .lockup { width: 180px; height: 180px; border-radius: 12px; display: block; margin: 0 auto 4px; }
+
+/* ---- the first-visit tour --------------------------------------------------------------------
+ *
+ * A scrim, a cut-out ring around whatever the step points at, and a card. The ring is drawn with
+ * a very large outline rather than four divs or a clip-path, which keeps it one element and lets
+ * it animate without reflowing the page under it.
+ */
+body.tour-open { overflow: hidden; }
+
+.tour { position: fixed; inset: 0; z-index: 90; }
+.tour-scrim { position: absolute; inset: 0; background: rgb(0 0 0 / 62%); }
+
+.tour-spot {
+  position: fixed;
+  border-radius: 8px;
+  outline: 9999px solid rgb(0 0 0 / 62%);
+  box-shadow: 0 0 0 2px var(--brand);
+  pointer-events: none;
+  transition: top .18s ease, left .18s ease, width .18s ease, height .18s ease;
+}
+/* The spot's 9999px outline IS the dimming when a step points at something, so the flat scrim
+   would double it. The scrim stays in the DOM either way: it is the click-outside target. */
+.tour:has(.tour-spot:not([hidden])) .tour-scrim { background: transparent; }
+
+.tour-card {
+  position: absolute; right: 24px; bottom: 24px; width: min(420px, calc(100vw - 32px));
+  background: var(--surface-1); border: 1px solid var(--surface-3); border-radius: 12px;
+  padding: 18px 20px 14px; box-shadow: 0 18px 50px rgb(0 0 0 / 45%);
+}
+.tour-card.centred { right: 50%; bottom: 50%; transform: translate(50%, 50%); }
+
+.tour-step { margin: 0 0 6px; font: 600 11px/1 "Barlow Condensed", sans-serif;
+  letter-spacing: .09em; text-transform: uppercase; color: var(--text-3); }
+.tour-card h2 { margin: 0 0 8px; font-size: 19px; line-height: 1.25; }
+.tour-body { color: var(--text-2); font-size: 14.5px; line-height: 1.55; }
+.tour-body em { color: var(--text-1); font-style: normal; font-weight: 600; }
+.tour-go { display: inline-block; margin-top: 10px; font-size: 13.5px; color: var(--brand); }
+
+.tour-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--surface-3); }
+.tour-never { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--text-2); cursor: pointer; }
+.tour-never input { accent-color: var(--brand); }
+.tour-btns { display: flex; gap: 8px; }
+.tour-btns .btn[disabled] { opacity: .4; cursor: default; }
+
+.tour-x { position: absolute; top: 8px; right: 10px; background: none; border: 0;
+  color: var(--text-3); font-size: 22px; line-height: 1; cursor: pointer; padding: 4px 6px; }
+.tour-x:hover { color: var(--text-1); }
+
+.linkbtn { background: none; border: 0; padding: 0; font: inherit; color: var(--brand);
+  cursor: pointer; text-decoration: underline; }
+
+@media (prefers-reduced-motion: reduce) { .tour-spot { transition: none; } }
+@media (max-width: 560px) {
+  .tour-card, .tour-card.centred { right: 8px; left: 8px; bottom: 8px; width: auto; transform: none; }
+  .tour-foot { flex-direction: column; align-items: stretch; }
+}
