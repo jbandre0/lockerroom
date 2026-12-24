@@ -29,9 +29,12 @@ if (relFrom) console.log(`  borrowing per-stat reliability from season ${relFrom
 const rows = teamGames({ games, box, byId });
 console.log(`season ${season}: ${rows.length / 2} D-I vs D-I games with a box`);
 
-const sourceFiles = [`data/raw/${season}-games.json`, `data/raw/${season}-box.json`, "data/raw/teams.json"];
+const sourceFiles = [`data/raw/${season}-games.json`, `data/raw/${season}-box.json`];
 if (prior) sourceFiles.push(`data/seasons/${prior.season}.json`);
 if (relFrom) sourceFiles.push(`data/seasons/${relFrom.season}.json`);
+// teams.json supplies names, abbreviations and logo urls, never a number, so it is stamped as an
+// identity input: a refetched logo is reported and does not make this season file stale.
+const identityFiles = ["data/raw/teams.json"];
 
 const payload = buildSeason({
   teams, rows, season,
@@ -44,7 +47,7 @@ const payload = buildSeason({
 if (!payload) { console.error("no usable games"); process.exit(1); }
 
 mkdirSync("data/seasons", { recursive: true });
-payload.sources = stamp(sourceFiles);
+payload.sources = stamp(sourceFiles, { identity: identityFiles });
 writeFileSync(`data/seasons/${season}.json`, JSON.stringify(payload));
 console.log(`  ${payload.teams.length} teams, home-court advantage ${payload.hfa.toFixed(2)} points`
   + (payload.hfaSource === "fitted" ? " (fitted on this season)"

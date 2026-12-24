@@ -1,6 +1,6 @@
 {
  "season": "2026",
- "built": "2026-12-24T14:08:11.616Z",
+ "built": "2026-12-24T14:47:03.935Z",
  "sims": 8,
  "games": 5737,
  "knobs": {
@@ -97,9 +97,9 @@
   }
  },
  "sources": {
-  "at": "2026-12-24T14:08:11.618Z",
+  "at": "2026-12-24T14:47:03.937Z",
   "files": {
-   "data/seasons/2026.json": "sha256:e1cc82add65c05c4bce3087fb3dd7354",
+   "data/seasons/2026.json": "sha256:3167eb50ca6ec3ce57ac4359c70081a4",
    "data/calibration.json": "sha256:bb57aa4393a75d4cc711cf5ad66a8967"
   }
  }

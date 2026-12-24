@@ -70,8 +70,11 @@ for (const [p, fix] of ARTIFACTS) {
   if (rows === null) { note(p, `no sources recorded; rebuild to enable checking (${fix})`); continue; }
   if (isFresh(rows)) {
     const appeared = rows.filter((r) => r.status === "appeared");
-    ok(p, appeared.length ? `fresh, but ${appeared.map((r) => r.path).join(", ")} exists now and was not read` : "fresh");
+    const relabelled = rows.filter((r) => r.status === "relabelled");
+    ok(p, appeared.length || relabelled.length ? "fresh in its numbers" : "fresh");
     for (const a of appeared) note(p, `${a.path} appeared since this was built; rebuilding would use it (${fix})`);
+    // A name or a logo moved. Worth saying, never worth failing: see tools/lib/provenance.mjs.
+    for (const r of relabelled) note(p, `${r.path} changed, but only supplies names and logos; numbers unaffected`);
     continue;
   }
   for (const r of rows.filter((x) => x.status !== "ok" && x.status !== "appeared")) {

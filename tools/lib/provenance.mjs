@@ -31,11 +31,22 @@ export function hashOf(rel, root = ROOT) {
  *
  * Paths are repository-relative and recorded even when missing, as null, because "this was built
  * without the periods file" is itself worth knowing later.
+ *
+ * `identity` names inputs that supply labels rather than numbers. data/raw/teams.json is the
+ * only one today: every season file is built from it, but it carries names, abbreviations and
+ * logo urls, none of which move a rating by a thousandth. Hashing it like a data input made the
+ * scheduled refresh unfixable. fetch_logos.mjs refetches a logo url, teams.json changes, the
+ * doctor calls every finished season stale, npm test fails, and the workflow stops before the
+ * commit step, so the next run cannot repair it either. Rebuilding the finished seasons is not
+ * the answer: that changes their bytes, which makes the artifacts measured off them look stale,
+ * and the cascade just moves downstream a step. The honest fix is to say what kind of input it
+ * is. Identity drift is reported, and does not fail anything.
  */
-export function stamp(paths, root = ROOT) {
+export function stamp(paths, { identity = [], root = ROOT } = {}) {
   const files = {};
   for (const p of paths) files[p] = hashOf(p, root);
-  return { at: new Date().toISOString(), files };
+  for (const p of identity) files[p] = hashOf(p, root);
+  return { at: new Date().toISOString(), files, identity: identity.length ? [...identity] : undefined };
 }
 
 /**
@@ -48,17 +59,24 @@ export function stamp(paths, root = ROOT) {
  */
 export function verify(sources, root = ROOT) {
   if (!sources || !sources.files) return null;                 // unstamped; the caller decides
+  const identity = new Set(sources.identity || []);
   const rows = [];
   for (const [p, was] of Object.entries(sources.files)) {
     const now = hashOf(p, root);
     let status = "ok";
     if (was === null && now !== null) status = "appeared";
     else if (was !== null && now === null) status = "missing";
-    else if (was !== now) status = "changed";
+    else if (was !== now) status = identity.has(p) ? "relabelled" : "changed";
     rows.push({ path: p, status, was, now });
   }
   return rows;
 }
 
-/** True when nothing an artifact was built from has moved. `appeared` is not drift. */
-export const isFresh = (rows) => rows === null || rows.every((r) => r.status === "ok" || r.status === "appeared");
+/**
+ * True when nothing that determines an artifact's NUMBERS has moved.
+ *
+ * `appeared` and `relabelled` are reported by the doctor and do not count as drift: one means an
+ * input exists now that did not before, the other means a name or a logo changed.
+ */
+const SOFT = new Set(["ok", "appeared", "relabelled"]);
+export const isFresh = (rows) => rows === null || rows.every((r) => SOFT.has(r.status));

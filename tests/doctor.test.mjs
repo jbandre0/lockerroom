@@ -139,6 +139,41 @@ test("it catches a raw feed that moved under the season files", () => {
   }
 });
 
+test("a relabelled identity input does not make an artifact stale", () => {
+  // This nearly wedged the scheduled refresh for good. fetch_logos.mjs refetches a logo url,
+  // data/raw/teams.json changes, every finished season is built from it, so the doctor called
+  // them all stale and npm test failed. The workflow stops before its commit step, which means
+  // the next run starts from the same broken state: the failure could never clear itself.
+  //
+  // teams.json carries names, abbreviations and logos, never a number. So it is stamped as an
+  // identity input and drift in it is a note. Rebuilding the finished seasons instead is not a
+  // fix; it changes their bytes and the artifacts measured off them go stale in turn.
+  const dir = sandbox();
+  try {
+    assert.strictEqual(doctor(["--root", dir, "--quiet"]).code, 0, "the copy should start clean");
+    const f = path.join(dir, "data/raw/teams.json");
+    const teams = JSON.parse(fs.readFileSync(f, "utf8"));
+    const list = Array.isArray(teams) ? teams : teams.teams;
+    list[0].logo = `${list[0].logo || ""}?v=2`;
+    fs.writeFileSync(f, JSON.stringify(teams));
+
+    const r = doctor(["--root", dir]);
+    assert.strictEqual(r.code, 0, `a changed logo must not fail the doctor:\n${r.out}`);
+    assert.match(r.out, /only supplies names and logos/, "it should still say the file moved");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("every season file stamps teams.json as identity, not as data", () => {
+  // If a future season file stamps it as a data input, the wedge above comes back.
+  for (const f of fs.readdirSync(path.join(ROOT, "data/seasons")).filter((x) => /^\d{4}\.json$/.test(x))) {
+    const d = JSON.parse(fs.readFileSync(path.join(ROOT, "data/seasons", f), "utf8"));
+    assert.ok(d.sources?.identity?.includes("data/raw/teams.json"),
+      `${f} must stamp data/raw/teams.json as an identity input`);
+  }
+});
+
 test("hashOf is honest about files that are not there", () => {
   assert.strictEqual(hashOf("data/definitely-not-here.json"), null);
   assert.strictEqual(hashOf("data"), null, "a directory is not a file");

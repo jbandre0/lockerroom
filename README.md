@@ -154,6 +154,11 @@ because `data/accuracy.json` was once built, then `dispersion --write` changed
 model that had stopped existing. Nothing failed; a stale artifact is valid JSON with a plausible
 date on it. `npm test` runs it.
 
+Inputs are stamped by role. `data/raw/teams.json` supplies names, abbreviations and logo urls
+and never a number, so season files record it as an *identity* input: a refetched logo is
+reported and does not make anything stale. Stamping it like a data input wedged the scheduled
+refresh, which fails before its commit step and so could never repair itself on the next run.
+
 `data/calibration.json` is the one artifact without a stamp, deliberately: re-running
 `calibrate` refits against a fresh random draw and would move every published number, so it is
 checked by agreement instead, against the home-court figure and league averages it copies out of
