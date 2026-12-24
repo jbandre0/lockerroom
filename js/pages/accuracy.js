@@ -279,10 +279,11 @@ function render(A, C, idx, EG, D, P) {
       shipping model makes ${A.highConfidence.n}, and a 90-100% bucket of 289 against
       ${A.calibration.find((b) => b.lo === 90)?.n ?? "?"}. Every figure moved a little, in a
       direction nobody had chosen. A stale accuracy file looks exactly like a fresh one, which is
-      the whole problem. The file now records the calibration it was measured against and
-      <code>tests/data.test.mjs</code> fails if the two drift apart, so this particular lie cannot
-      be told silently again. The corrected figures are slightly <i>better</i> than the ones that
-      were up, which is not the point.</p>
+      the whole problem. Every generated file in <code>data/</code> now records a hash of what it
+      was built from, and <code>node tools/doctor.mjs</code> re-checks them and fails
+      <code>npm test</code> when any of them is describing inputs that have since moved, so this
+      particular lie cannot be told silently again. The corrected figures are slightly
+      <i>better</i> than the ones that were up, which is not the point.</p>
     </section>
   `;
 
