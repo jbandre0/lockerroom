@@ -1,7 +1,7 @@
 // The matchup page: two teams, 40,000 simulated games, and everything readable off them.
 
 import { shell, teamChip, teamPicker, distChart, barRows, pct, f1, f2, sgn, esc, el, ord, tableFold } from "../ui.js";
-import { bootstrap, fail } from "../data.js";
+import { bootstrap, fail, accuracy } from "../data.js";
 import { rowFor } from "../model.js";
 import { coverProb, overProb, quantile, marginBetween, odds, shape, keyFactors } from "../sim.js";
 
@@ -11,11 +11,17 @@ function $(s) { return document.querySelector(s); }
 // a stable seed per matchup, so the same pairing always gives the same 40,000 games
 function hash(s) { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h; }
 const out = $("#out");
-let S, cal, A, B, worker, lastRes = null, reqId = 0;
+let S, cal, A, B, worker, lastRes = null, reqId = 0, ACC = null;
 
 try {
   const boot = await bootstrap();
   S = boot.S; cal = boot.cal;
+  // The disclaimer under every matchup quotes the out-of-sample record. It used to quote it from
+  // memory: a hardcoded "about 69% of the time", a hardcoded 4,249 games and a hardcoded nine
+  // points, none of which move when a backtest does. Three of the four were already stale against
+  // data/accuracy.json. A failed fetch leaves the sentence without its numbers rather than with
+  // wrong ones, which is the whole point of reading them.
+  ACC = await accuracy().catch(() => null);
   init();
 } catch (e) {
   fail(out, e);
@@ -240,10 +246,9 @@ function render(r, venue) {
   </div>
 
   <div class="card note">
-    <b>Read this before you trust a number above.</b> On 4,249 games it had never seen, this model
-    called winners ${esc(accNote())} and its stated probabilities matched reality closely, but its
-    average miss on the final margin was about 9 points. A 70% favourite loses roughly three times
-    in ten. Full measurements, including where it does worst, are on the <a href="accuracy.html">Accuracy</a> page.
+    <b>Read this before you trust a number above.</b> ${accNote()} A 70% favourite loses roughly
+    three times in ten. Full measurements, including where it does worst, are on the
+    <a href="accuracy.html">Accuracy</a> page.
   </div>`;
 
   // ---- charts ----
@@ -279,8 +284,21 @@ function render(r, venue) {
   wireLines(r, nameA, nameB);
 }
 
+/**
+ * The one sentence of record on this page, read from data/accuracy.json rather than remembered.
+ * Everything in it is a walk-forward figure: at each cutoff the season is rebuilt from games
+ * played strictly before that date, so none of it is a score on data the model had seen.
+ */
 function accNote() {
-  return "about 69% of the time";
+  const E = ACC?.models?.engine;
+  if (!E) {
+    return `On games it had never seen this model called winners well above chance and its stated
+      probabilities matched reality closely, but it misses the final margin by several points.
+      The measured figures are on the Accuracy page.`;
+  }
+  return `On ${E.n.toLocaleString()} games it had never seen, this model called winners
+    ${pct(E.acc, 1)} of the time and its stated probabilities matched reality closely, but its
+    average miss on the final margin was ${f1(E.marginMAE)} points.`;
 }
 
 function tile(k, v, n) {

@@ -153,7 +153,8 @@ export async function fetchScoreboard(yyyymmdd) {
     const home = comp.competitors?.find((c) => c.homeAway === "home");
     const away = comp.competitors?.find((c) => c.homeAway === "away");
     if (!home || !away) continue;
-    const st = comp.status?.type || ev.status?.type || {};
+    const status = comp.status || ev.status || {};
+    const st = status.type || {};
     games.push({
       id: String(ev.id),
       date: (comp.date || ev.date || "").slice(0, 10),
@@ -162,6 +163,13 @@ export async function fetchScoreboard(yyyymmdd) {
       home: { id: String(home.team.id), pts: num(home.score) },
       away: { id: String(away.team.id), pts: num(away.score) },
       final: st.completed === true || st.state === "post",
+      // How many periods the game took. Two is regulation, and every period past that is five
+      // minutes of overtime. The accuracy page spent a while asserting that this feed carries
+      // final scores and not periods, which is simply not true: `status.period` is in every
+      // scoreboard row and so are per-period linescores. It was never read, which is a different
+      // sentence with a different fix. tools/fetch_periods.mjs backfills it for a season already
+      // on file without disturbing anything else in data/raw.
+      periods: Number.isFinite(status.period) ? status.period : null,
       type: ev.seasonType?.type ?? comp.seasonType?.type ?? null,
       notes: comp.notes?.[0]?.headline || null,
     });

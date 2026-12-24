@@ -108,3 +108,102 @@ test("the dispersion measurement does not read its own last answer", () => {
       + "--write would delete it; the diagnosis and the correction on file must agree");
   }
 });
+
+test("the documented rebuild command reproduces the published accuracy file", () => {
+  // data/accuracy.json was built at --sims 1200 while the tool's default is 1500, and the README
+  // gave the command without the flag. Following the documented rebuild would therefore move
+  // every figure on the Accuracy page a little, with nothing on the page or in the file saying a
+  // different command had been run. The file records the count; the README now passes it; this
+  // asserts the two still agree, in either direction.
+  const acc = read("data/accuracy.json");
+  const readme = fs.readFileSync(path.join(ROOT, "README.md"), "utf8");
+  const m = readme.match(/node tools\/backtest\.mjs\s+(\d{4})(?:\s+--sims\s+(\d+))?/);
+  assert.ok(m, "README must document how to rebuild data/accuracy.json");
+
+  const documented = m[2] ? Number(m[2]) : null;
+  assert.ok(documented !== null,
+    `README runs backtest without --sims, so it would use the tool default, not the ${acc.sims} that built the file`);
+  assert.strictEqual(documented, acc.sims,
+    `README says --sims ${documented}; data/accuracy.json was built at ${acc.sims}`);
+  assert.strictEqual(Number(m[1]), Number(acc.season), "README rebuilds a different season than the file holds");
+});
+
+test("the high-confidence claim is read against the probability the model actually stated", () => {
+  // The page compared the observed upset rate in the "80%+ sure" bucket against a flat 20%. The
+  // average stated probability in that bucket is far above 80, so 20% was never the prediction
+  // the model made for itself. Both the figure and the baseline have to be on file.
+  const acc = read("data/accuracy.json");
+  const H = acc.highConfidence;
+  assert.ok(typeof H.said === "number" && typeof H.expected === "number",
+    "accuracy.json must carry the stated probability, not just the outcome");
+  assert.ok(H.said >= 0.8, `the 80%+ bucket cannot average below 80%, got ${H.said}`);
+  assert.ok(Math.abs(H.expected - (1 - H.said)) < 1e-9, "expected upsets must be 1 minus the stated probability");
+
+  // And the bucket agrees with the calibration table it is drawn from.
+  const hi = acc.calibration.filter((b) => b.lo >= 80);
+  const n = hi.reduce((s, b) => s + b.n, 0);
+  assert.strictEqual(n, H.n, `calibration bins above 80 hold ${n} games, highConfidence says ${H.n}`);
+  const said = hi.reduce((s, b) => s + b.said * b.n, 0) / n;
+  assert.ok(Math.abs(said - H.said) < 1e-6, `bucket-weighted stated probability ${said} against ${H.said}`);
+});
+
+test("the overtime rate on file is measured, not left out", () => {
+  // tools/endgame.mjs used to print that the real rate was not measurable because the feed
+  // "carries final scores, not periods". Every scoreboard row carries status.period; it was never
+  // read. If the periods file is present the comparison must actually be made.
+  const eg = read("data/endgame.json");
+  if (!exists("data/raw/2026-periods.json")) return;
+  assert.ok(typeof eg.realOvertimeRate === "number" && eg.realOvertimeRate > 0,
+    "endgame.json must carry the measured real overtime rate when the periods file exists");
+  assert.ok(eg.realOvertimeRate > eg.simOvertimeRate,
+    "the engine is known to under-produce overtime; if that flipped, say so on the accuracy page");
+  assert.ok(eg.realOvertimeKnown > 0.95 * eg.realGames,
+    `period counts cover only ${eg.realOvertimeKnown} of ${eg.realGames} games; too thin to quote`);
+});
+
+test("the refusals argued from a slope have that slope on file", () => {
+  // Two numbers justified two deliberate refusals and neither had ever been run: that strong
+  // reversion drags the slope to 1.39, and that the turnover correction pushes it to 1.05.
+  // tools/separation.mjs --variants measures both. A refusal with no measurement behind it is
+  // exactly what this project says it does not do.
+  const sep = read("data/separation.json");
+  if (!sep.variants) return;                       // built without --variants; nothing to check
+  const V = sep.variants;
+  for (const k of ["baseline", "revert55", "revert95", "tovCorrected"]) {
+    assert.ok(V[k] && typeof V[k].slope === "number", `separation.json is missing the ${k} variant`);
+  }
+  // The measured finding, pinned because it contradicts what the site used to say: stronger
+  // reversion costs slope and does NOT buy back the blowout band. If somebody makes the band move,
+  // this fails and the accuracy page needs rewriting rather than this test loosening.
+  assert.ok(V.revert95.slope > V.revert55.slope,
+    "stronger reversion should cost slope; if it does not, the refusal needs re-arguing");
+  assert.ok(Math.abs(V.revert95.blowoutSim - V.revert55.blowoutSim) < 0.02,
+    `reversion moved the blowout band from ${V.revert55.blowoutSim} to ${V.revert95.blowoutSim}; `
+    + "the accuracy page says no setting buys the chart, so update the page, not this bound");
+});
+
+test("the published accuracy was measured on the model that is actually shipping", () => {
+  // THE DEFECT THIS PINS, because it already happened and nothing caught it. data/accuracy.json
+  // was built before tools/dispersion.mjs --write put `gain.stl` into data/calibration.json and
+  // was never rebuilt. The steal input narrowed, the engine got slightly less confident, and the
+  // site went on publishing an out-of-sample record belonging to a model that no longer existed:
+  // 873 predictions at 80%+ where the shipping model makes 748, and a 90-100% bucket of 289
+  // against 221. Every figure on the Accuracy page was off by a little, in a direction nobody
+  // had chosen, and a stale file looks exactly like a fresh one.
+  //
+  // Rebuilding is `node tools/backtest.mjs 2026 --sims 1200`, which takes a couple of minutes.
+  const acc = read("data/accuracy.json");
+  const cal = read("data/calibration.json");
+
+  assert.ok(acc.calibration_used,
+    "accuracy.json predates the fingerprint; rebuild it so it records what it measured");
+
+  assert.strictEqual(acc.calibration_used.built, cal.built ?? null,
+    "data/calibration.json has been rebuilt since the backtest ran; the Accuracy page is stale");
+
+  const round = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k, Number(v.toFixed(9))]));
+  assert.deepStrictEqual(acc.calibration_used.gain, round(cal.gain),
+    "the spread corrections changed after the backtest; re-run it or the accuracy claims are not this model's");
+  assert.deepStrictEqual(acc.calibration_used.mu, round(cal.mu),
+    "the spread-correction centres changed after the backtest; re-run it");
+});

@@ -1,12 +1,15 @@
 {
  "season": 2026,
- "built": "2026-12-11T06:20:58.707Z",
+ "built": "2026-12-24T02:17:40.762Z",
  "realGames": 5723,
  "simGames": 45896,
  "simsPerGame": 8,
  "skippedGames": 581,
  "simOvertimeRate": 0.024359421300331183,
  "simOvertimeRateNoLate": 0.023509674045668467,
+ "realOvertimeRate": 0.05654761904761905,
+ "realOvertimeGames": 323,
+ "realOvertimeKnown": 5712,
  "margins": [
   {
    "margin": 1,

@@ -26,6 +26,9 @@ try {
 
 function render(A, C, idx, EG, D, P) {
   const E = A.models.engine, R = A.models.ratingOnly, H = A.models.homeAlways;
+  // The alternatives tools/separation.mjs --variants replayed. Absent on a separation.json built
+  // before that flag existed, so everything that reads it is guarded rather than assumed.
+  const V = P?.variants ?? null;
   const season = idx.seasons.find((s) => String(s.season) === String(A.season));
 
   out.innerHTML = `
@@ -53,8 +56,17 @@ function render(A, C, idx, EG, D, P) {
       <div id="calTable"></div>
       <p class="note">When the model was at least 80% sure, it said that
       ${A.highConfidence.n.toLocaleString()} times and the underdog still won
-      ${A.highConfidence.upsets} of them, ${pct(A.highConfidence.rate)}. That is roughly what
-      "80% sure" is supposed to mean, which is the point.</p>
+      ${A.highConfidence.upsets} of them, ${pct(A.highConfidence.rate)}.${A.highConfidence.expected != null ? `
+      The figure to read that against is not 20%: across those games the model's average stated
+      probability was ${pct(A.highConfidence.said, 1)}, so it predicted
+      ${pct(A.highConfidence.expected, 1)} upsets for itself and got ${pct(A.highConfidence.rate, 1)}
+      &mdash; ${A.highConfidence.rate < A.highConfidence.expected
+        ? "fewer than it expected, so it is slightly underconfident at the top end"
+        : "more than it expected, so it is slightly overconfident at the top end"}.
+      This page used to compare the observed rate against a flat 20%, which is not a number the
+      model ever claimed: &ldquo;at least 80% sure&rdquo; is a bucket averaging
+      ${pct(A.highConfidence.said, 1)}, not 80%. Against the wrong baseline the fit looked better
+      than it is.` : ""}</p>
     </section>
 
     <section class="card">
@@ -143,12 +155,20 @@ function render(A, C, idx, EG, D, P) {
       ${f2(EG.bands[1].sim / EG.bands[0].sim)} to one with the rules in` : "1.89 to one in reality against 1.58 with the rules in"}.
       The rest of the gap is still here, and the reason is in the next section: it is not the
       endgame, it is how much randomness the engine puts in a whole game.</p>
-      <p class="note">Overtime is still understated. How badly is <b>not measurable from the data
-      on file</b>: ESPN's scoreboard feed carries final scores, not periods, so this page cannot
-      tell you the real overtime rate and will not guess one. The simulated rate is
-      ${EG ? pct(EG.simOvertimeRate, 2) : "about 2.4%"}, up from
-      ${EG ? pct(EG.simOvertimeRateNoLate, 2) : "about 2.3%"} before the rules went in, and both
-      look low against the published Division I figure of roughly six per cent.</p>
+      <p class="note">Overtime is still understated, and now by a measured amount. The simulated
+      rate is ${EG ? pct(EG.simOvertimeRate, 2) : "about 2.4%"}, up from
+      ${EG ? pct(EG.simOvertimeRateNoLate, 2) : "about 2.3%"} before the rules went in, against a
+      real ${EG && EG.realOvertimeRate != null ? pct(EG.realOvertimeRate, 2) : "5.65%"}: the engine
+      reaches overtime
+      ${EG && EG.realOvertimeRate != null ? f2(EG.realOvertimeRate / EG.simOvertimeRate) : "2.3"}
+      times less often than the real game does.${EG && EG.realOvertimeKnown
+        ? ` That is ${EG.realOvertimeGames.toLocaleString()} of ${EG.realOvertimeKnown.toLocaleString()} games, over exactly the set the bands above are counted on.`
+        : ""}</p>
+      <p class="note">This paragraph used to say the real rate was <b>not measurable from the data
+      on file</b>, because &ldquo;ESPN's scoreboard feed carries final scores, not periods&rdquo;.
+      That was wrong, and worth saying plainly: every scoreboard row carries
+      <code>status.period</code>, and the fetcher simply never read it. The number was one field
+      away the whole time. <code>tools/fetch_periods.mjs</code> backfills it.</p>
     </section>
 
     <section class="card warnbox">
@@ -165,9 +185,17 @@ function render(A, C, idx, EG, D, P) {
         own simulations land ${P ? f1(P.engineSd) : "13.3"} points either side, so it puts
         <b>${P ? pct(P.excessNoise, 0) : "15%"} more randomness</b> into a game than basketball
         has. Independent possessions have no way to know the game is over. A reversion rule that
-        pulls the two sides together as the margin grows is in the engine, but only mildly: set
-        strong enough to fix the margin histogram it drags the slope from 0.99 to 1.39, which is a
-        worse model with a prettier chart. The prediction wins and the chart stays wrong.</li>
+        pulls the two sides together as the margin grows is in the engine, but only mildly.${V ? `
+        This page used to justify that by saying a setting strong enough to fix the margin
+        histogram drags the slope from 0.99 to 1.39. Nobody had ever run it.
+        <code>tools/separation.mjs --variants</code> now does, and the real answer is worse for the
+        rule and better for the refusal: across the whole range the blowout band does not move at
+        all, sitting at ${pct(V.revert55.blowoutSim, 1)} at the shipped setting and
+        ${pct(V.revert95.blowoutSim, 1)} at the strongest, against a real
+        ${pct(P.blowout.real, 1)}, while the slope walks from ${f2(V.revert55.slope)} to
+        ${f2(V.revert95.slope)}. There is no setting that buys the chart. Pulling the sides
+        together late cannot take back a margin already on the board, so the fat tail is the
+        excess noise above and nothing else.` : ""}</li>
         <li><b>It produces too many blowouts</b>, which is the same defect seen from outside.
         ${EG ? `${pct(EG.bands[3].sim, 1)} of simulated games end by eleven or more against
         ${pct(EG.bands[3].real, 1)} in reality.` : ""}
@@ -178,10 +206,11 @@ function render(A, C, idx, EG, D, P) {
         like the real figure drops and the engine looks worse. Fixed in
         <code>tools/endgame.mjs</code>.</li>
         <li><b>Steals came out too spread out, and that part is now partly corrected.</b> The
-        engine amplified the steal spread across teams by 1.75, measured by
-        <code>tools/dispersion.mjs</code>, so simulated teams differed by 1.86 times as much as
-        real teams truly do and a steal-heavy team looked more distinctive in here than any real
-        team is. The input is now narrowed by the measured amount, which brings that to
+        engine amplifies the steal spread across teams by
+        ${D ? f2(D.knobs.stl.engineGain) : "2.16"}, measured by <code>tools/dispersion.mjs</code>,
+        so uncorrected it put simulated teams ${D ? f2(D.knobs.stl.engineGain * D.knobs.stl.inputRatio) : "2.29"}
+        times as far apart as real teams truly are, and a steal-heavy team looked more distinctive
+        in here than any real team is. The input is now narrowed by the measured amount, which brings that to
         ${D ? f2(D.knobs.stl.netRatio) : "1.32"}. It does not go all the way, and the reason is
         worth stating: narrowing the input to
         ${D ? f2(D.knobs.stl.fedRatio) : "0.61"} of true skill only moved the output to
@@ -190,9 +219,11 @@ function render(A, C, idx, EG, D, P) {
         feeding it a steal column no real league resembles, which is a worse lie than the one it
         fixes.</li>
         <li><b>Turnovers have the same fault and are deliberately left alone.</b> The engine
-        amplifies them by ${D ? f2(D.knobs.tov.engineGain) : "1.39"}. Correcting it fixed the
-        turnover column and pushed the separation slope from 0.99 to 1.05, because turnovers
-        decide how many possessions each side gets. A better box score is not worth a worse
+        amplifies them by ${D ? f2(D.knobs.tov.engineGain) : "1.38"}. Correcting it fixes the
+        turnover column and pushes the separation slope${V && V.tovCorrected
+          ? ` from ${f2(V.baseline.slope)} to ${f2(V.tovCorrected.slope)}`
+          : " away from one"}, because turnovers decide how many possessions each side gets.
+        ${V && V.tovCorrected ? "That cost is measured by <code>tools/separation.mjs --variants</code>, which replays the season with the correction in; it used to be quoted from nowhere as 0.99 to 1.05." : ""} A better box score is not worth a worse
         prediction, so the correction is refused by name in the tool rather than quietly
         dropped.</li>
         <li><b>Three-point and free-throw percentage are under-differentiated, but by less than
@@ -236,10 +267,22 @@ function render(A, C, idx, EG, D, P) {
         <li>Neutral-site games were simulated with no home edge. Everything else got the fitted
         home-court advantage for that cutoff.</li>
       </ul>
-      <p class="note">Built ${esc(new Date(A.built).toISOString().slice(0, 10))} from
-      <code>tools/backtest.mjs</code>. The raw output is
-      <a href="data/accuracy.json">data/accuracy.json</a>. Rerun it yourself and the numbers
-      should reproduce.</p>
+      <p class="note">Built ${esc(new Date(A.built).toISOString().slice(0, 10))} by
+      <code>node tools/backtest.mjs ${esc(String(A.season))} --sims ${A.sims}</code>. The raw
+      output is <a href="data/accuracy.json">data/accuracy.json</a>. Rerun that exact command and
+      the numbers reproduce.</p>
+      <p class="note"><b>They did not, until recently, and that is worth writing down here rather
+      than quietly fixing.</b> This file was built before the steal-spread correction went into
+      <code>data/calibration.json</code>, and was never rebuilt afterwards. The input narrowed, the
+      engine got slightly less confident, and this page went on publishing an out-of-sample record
+      belonging to a model that had stopped existing: 873 predictions at 80% or better where the
+      shipping model makes ${A.highConfidence.n}, and a 90-100% bucket of 289 against
+      ${A.calibration.find((b) => b.lo === 90)?.n ?? "?"}. Every figure moved a little, in a
+      direction nobody had chosen. A stale accuracy file looks exactly like a fresh one, which is
+      the whole problem. The file now records the calibration it was measured against and
+      <code>tests/data.test.mjs</code> fails if the two drift apart, so this particular lie cannot
+      be told silently again. The corrected figures are slightly <i>better</i> than the ones that
+      were up, which is not the point.</p>
     </section>
   `;
 

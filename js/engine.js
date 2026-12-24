@@ -2,7 +2,8 @@
 //
 // This is a verbatim copy of the Hardwood Sim v9 engine, which is itself a faithful port of the
 // workbook's Python engine. Nothing in the possession model below has been retuned: it is the
-// calibrated core and `tests/engine-parity.test.mjs` pins its output so a change cannot slip in.
+// calibrated core and `tests/engine.test.mjs` hashes its probability tables so a change cannot
+// slip in.
 // What is new for Locker Room is BELOW the original code: `possession`, the per-outcome tables and
 // `playTracked` are exported so the analytics layer (js/sim.js) can read a game possession by
 // possession instead of only its final score.

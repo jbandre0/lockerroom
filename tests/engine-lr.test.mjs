@@ -88,12 +88,38 @@ test("playing to the score pulls the two sides together, and only when it is on"
   assert.ok(gapN > 0, "it narrows the gap, it does not erase it");
 });
 
-test("the reversion is deliberately mild, and the reason is in the numbers", () => {
-  // A stronger setting matches the real margin histogram and wrecks the predictions:
-  // tools/separation.mjs puts the slope of real on predicted at 0.99 as shipped and 1.39 with
-  // reversion strong enough to fix the blowout rate. The prediction wins. If somebody raises this
-  // they need to re-run tools/separation.mjs and show the slope has not moved.
+test("the reversion is deliberately mild, and the reason is on file", () => {
+  // This used to cite a slope of 0.99 as shipped against 1.39 "with reversion strong enough to fix
+  // the blowout rate", from nothing. tools/separation.mjs --variants now sweeps the strength and
+  // writes what it finds to data/separation.json, so the real trade-off is readable: the band
+  // barely moves and the slope does. Whoever raises this re-runs that and shows both.
   assert.ok(LATE.revertMax <= 0.6, "reversion past 0.6 costs more in slope than it buys in shape");
+});
+
+test("late-game options passed to playTracked actually reach the ladder", () => {
+  // They did not. matchup() precomputes the ladder from ITS options and playTracked read that
+  // precomputed ladder unconditionally, so `late: { revertMax: ... }` picked a rung by the new
+  // setting and then looked it up in a ladder built from the old one. Every caller that tried to
+  // vary the reversion got the shipped behaviour back and no warning, which made the reversion
+  // look inert and is exactly how the unmeasured 1.39 survived.
+  const m = matchup(rowA, rowB, "neutral");
+  const band = (late) => {
+    const rand = makeRng(5);
+    let big = 0;
+    for (let i = 0; i < 1500; i++) {
+      const r = playTracked(m, rand, i % 2 ? "A" : "B", { box: false, late });
+      if (Math.abs(r.a - r.b) >= 11) big++;
+    }
+    return big / 1500;
+  };
+  const mild = band({ revertMax: 0.0 }), hard = band({ revertMax: 0.95 });
+  assert.ok(Math.abs(hard - mild) > 0.005,
+    `revertMax must change the result: got ${mild.toFixed(4)} and ${hard.toFixed(4)}`);
+
+  // And the default path is untouched: no option means the matchup's own ladder, same as asking
+  // for the shipped value by name. If this drifts, the fix above changed shipped behaviour.
+  assert.strictEqual(band(undefined), band({ revertMax: LATE.revertMax }),
+    "omitting `late` must be identical to passing the shipped reversion");
 });
 
 test("the box score reports team rebounds, and the core credits a rebounder for every miss", () => {

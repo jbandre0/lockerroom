@@ -78,7 +78,8 @@ for (const s of seasons) {
 
   meta.push({
     id: String(s), season: s, label: label(s), teams: S.teams.length, games: S.games,
-    hfa: S.hfa, hfaSource: S.hfaSource ?? "fitted", built: S.built, lastDate,
+    hfa: S.hfa, hfaSource: S.hfaSource ?? "fitted",
+    reliabilityFrom: S.reliabilityFrom ?? null, built: S.built, lastDate,
     complete: upcoming.length === 0 && S.games > 4000,
   });
 }

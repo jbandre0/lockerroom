@@ -2,18 +2,25 @@
 //
 // HOW THIS WORKS, because the method matters more than the output.
 //
-// A 76-team bracket has about 2,400 matchups that could possibly happen: 32 first-round games, but
-// also 1,024 different national finals, because any team from the top half can meet any team from
-// the bottom half. Simulating every one of those at full depth would be a waste, because almost
-// all of them are nearly impossible. A 16 seed meeting a 15 seed in the final is a real bracket
-// path and it is also never going to happen.
+// The shipped field has 2,850 matchups that could possibly happen, of which 1,440 are national
+// finals, because any team from the top half can meet any team from the bottom half. (Those two
+// counts were written here as "about 2,400" and "1,024" for a long time. 1,024 is the figure for
+// a clean 64-team bracket with no play-in games, which is not what this builds; buildTree() over
+// the real slots is what the numbers above come from, and tests/bracket.test.mjs now pins them.)
+// Simulating every one at full depth would be a waste, because almost all of them are nearly
+// impossible. A 16 seed meeting a 15 seed in the final is a real bracket path and it is also
+// never going to happen.
 //
 // So the work is allocated, not spread evenly:
 //
 //   1. Build the bracket tree, including the play-in games.
 //   2. Estimate every matchup's chance of HAPPENING with a cheap rating curve, and propagate that
-//      through the tree. This is only used to decide where to spend simulations. It never enters
-//      the answer, so it cannot bias it; it only decides which matchups get measured precisely.
+//      through the tree. It is mostly used to decide where to spend simulations. It does NOT
+//      "never enter the answer", which is what this comment used to claim: the matchups below the
+//      `cover` threshold are not simulated at all and keep their rating-curve estimate, so the
+//      curve carries whatever probability mass was dropped. That mass is measured, not assumed,
+//      and comes back in the result as `fallbackWeight` (about 8e-5 of a node at the default
+//      cover of 0.9995). Small is not the same as zero, and the page reports it.
 //   3. Simulate each possible matchup possession by possession, with a count proportional to how
 //      likely it is to occur, floored so that nothing is left unmeasured and capped so that the
 //      first round does not eat the budget.
@@ -68,8 +75,8 @@ function run({ rows, ratings, slots, budget = 600000, minSims = 120, maxSims = 4
   // Within a node, the joint probabilities of its possible matchups sum to one. So a node's
   // least likely matchups can be dropped by probability mass rather than by an arbitrary count:
   // keep whatever covers `cover` of the node, and let the rest fall back to the rating curve.
-  // In a 64-team bracket the final has 1,024 conceivable pairings and a few hundred of them carry
-  // essentially all of the probability.
+  // The final has 1,440 conceivable pairings in the shipped field, and a few hundred of them
+  // carry essentially all of the probability.
   const play = [];
   let fallback = 0, fallbackWeight = 0;
   for (const n of tree.nodes) {

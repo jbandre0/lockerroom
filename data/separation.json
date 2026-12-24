@@ -1,6 +1,6 @@
 {
  "season": "2026",
- "built": "2026-12-11T06:21:02.292Z",
+ "built": "2026-12-24T02:16:53.478Z",
  "sims": 16,
  "games": 5737,
  "late": true,
@@ -11,5 +11,74 @@
  "predSd": 9.425191854383511,
  "actSd": 15.009337773145754,
  "meanAbsReal": 12.382604148509675,
- "meanAbsPred": 8.139990413107896
+ "meanAbsPred": 8.139990413107896,
+ "blowout": {
+  "sim": 0.5373670908140143,
+  "real": 0.46112178927136116
+ },
+ "variants": {
+  "baseline": {
+   "label": "as shipped",
+   "why": "what the site runs",
+   "slope": 1.014026089003578,
+   "residSd": 11.573849184302516,
+   "engineSd": 13.259105761567065,
+   "excessNoise": 0.1456089975278272,
+   "blowoutSim": 0.5373670908140143
+  },
+  "lateOff": {
+   "label": "endgame and reversion off",
+   "why": "the pinned core alone",
+   "slope": 0.9739695389329343,
+   "residSd": 11.424947054120242,
+   "engineSd": 13.403833346757883,
+   "excessNoise": 0.1732074803728727,
+   "blowoutSim": 0.5342622450758236
+  },
+  "revert55": {
+   "label": "reversion at 0.55",
+   "why": "how far the two sides are pulled together once the game is decided",
+   "slope": 1.014026089003578,
+   "residSd": 11.573849184302516,
+   "engineSd": 13.259105761567065,
+   "excessNoise": 0.1456089975278272,
+   "blowoutSim": 0.5373670908140143
+  },
+  "revert70": {
+   "label": "reversion at 0.70",
+   "why": "how far the two sides are pulled together once the game is decided",
+   "slope": 1.0388606393831905,
+   "residSd": 11.604166203860956,
+   "engineSd": 13.084058862015615,
+   "excessNoise": 0.12753114977466162,
+   "blowoutSim": 0.5375631863343211
+  },
+  "revert85": {
+   "label": "reversion at 0.85",
+   "why": "how far the two sides are pulled together once the game is decided",
+   "slope": 1.068824351716559,
+   "residSd": 11.60411965411568,
+   "engineSd": 13.001972230537909,
+   "excessNoise": 0.12046175135107706,
+   "blowoutSim": 0.5368768520132473
+  },
+  "revert95": {
+   "label": "reversion at 0.95",
+   "why": "how far the two sides are pulled together once the game is decided",
+   "slope": 1.0924977068922093,
+   "residSd": 11.615151717267118,
+   "engineSd": 12.949827228402787,
+   "excessNoise": 0.11490814271082983,
+   "blowoutSim": 0.5348941084190343
+  },
+  "tovCorrected": {
+   "label": "turnover spread corrected (0.723)",
+   "why": "the correction MARGIN_CRITICAL in tools/dispersion.mjs refuses, and what it would cost",
+   "slope": 1.0366460798290134,
+   "residSd": 11.557692774233674,
+   "engineSd": 13.221956811117417,
+   "excessNoise": 0.1439962170126201,
+   "blowoutSim": 0.5362776712567544
+  }
+ }
 }

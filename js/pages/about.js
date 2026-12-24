@@ -16,6 +16,21 @@ try {
   fail(out, e);
 }
 
+/**
+ * What the season currently on the site borrows from a finished one. A split-half reliability
+ * estimate needs a team to have played enough games to split in half, and a season in December
+ * has not, so tools/aggregate.mjs carries the previous season's shares over. That is a borrowed
+ * constant, not a measurement of the season being shown, and the numbers on this page describe
+ * the calibration season rather than the live one. Both facts belong on the page.
+ */
+function liveBorrows(idx) {
+  const cur = idx.seasons.find((s) => String(s.season) === String(idx.current));
+  if (!cur || !cur.reliabilityFrom || String(cur.reliabilityFrom) === String(cur.season)) return "";
+  return ` The shares above are ${esc(seasonLabel(idx, idx.current))}'s only by inheritance:
+    that season is still being played, so it carries ${esc(seasonLabel(idx, cur.reliabilityFrom))}'s
+    shares unchanged rather than measuring its own off a tenth of a season.`;
+}
+
 /** A season's display label ("2025-26") from its id, so a number can say which season it is. */
 function seasonLabel(idx, season) {
   const s = idx.seasons.find((x) => String(x.season) === String(season));
@@ -53,12 +68,13 @@ function render(C, A, idx, S) {
       <ol class="note bullets">
         <li><b>Pull the games.</b> Every Division I box score ESPN has for the season, through its
         public scoreboard and summary endpoints. ${S.games.toLocaleString()} games and
-        ${S.teams.length} teams for ${esc(idx.seasons.find((s) => s.season === C.season)?.label || C.season)}.</li>
+        ${S.teams.length} teams for ${esc(seasonLabel(idx, S.season))}, the season the engine is
+        calibrated on. The live season's own counts are on the home page.</li>
         <li><b>Adjust for opponent.</b> Raw stats are mostly schedule. Every rate is decomposed into
         a league average, an offensive effect per team, a defensive effect per team, and a venue
         effect, by alternating weighted least squares until it stops moving.</li>
         <li><b>Shrink each rate by how much of it is real.</b> Measured per stat from the data
-        itself using split-half reliability, not guessed.</li>
+        itself using split-half reliability, not guessed.${liveBorrows(idx)}</li>
         <li><b>Rate the teams.</b> A ridge-regularised margin model solved by conjugate gradient,
         with home-court advantage fitted jointly rather than assumed.</li>
         <li><b>Translate the profile into engine inputs</b> and calibrate those inputs until the

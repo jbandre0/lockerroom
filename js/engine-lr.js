@@ -1,9 +1,12 @@
 // Locker Room engine. The possession model is the calibrated v9 core in engine.js, untouched.
-// This module adds the two things that core cannot express about a REAL team, and that matter
-// most when predicting real games.
+// This module adds the four things that core cannot express about a REAL team, and that matter
+// most when predicting real games. Two of them are input columns (1 and 2); two are rules inside
+// the game loop (3 and 4). The header used to say "two things" and then list four, which is the
+// sort of thing that makes a reader stop trusting the rest of the page.
 //
-// WHY THESE TWO EXIST (measured, not assumed; see tools/engine_gaps.mjs and
-// tests/engine-extensions.test.mjs):
+// WHY THESE EXIST (measured, not assumed; the measurements are in tools/endgame.mjs,
+// tools/separation.mjs and tools/dispersion.mjs, and the behaviour is pinned in
+// tests/engine-lr.test.mjs):
 //
 //   1. TEMPO. In the core, how many possessions a game runs is fixed by the seconds-per-outcome
 //      table and a single league clock scale. Feeding it a team's possessions-per-game changes
@@ -23,9 +26,11 @@
 //      basketball does not: inside the last minute a trailing team fouls on purpose, a leading
 //      team milks the shot clock, and a team down three shoots threes. That drags final margins
 //      out of the one- and two-point band, into the three-to-five band, and some of the way to a
-//      tie. Measured on 2025-26: real games finish 1-2 points apart 9.13% of the time and 3-5
-//      apart 17.02%, a ratio of 1.86; the core produced 1.44, and an overtime rate of 2.29%
-//      against a real rate near twice that.
+//      tie. Measured on 2025-26 by tools/endgame.mjs, over the games the engine actually plays:
+//      real games finish 1-2 points apart 9.84% of the time and 3-5 apart 18.56%, a ratio of
+//      1.89; the core produced 1.40, and an overtime rate of 2.35% against a real 5.65%.
+//      That last figure is measured now rather than asserted: tools/fetch_periods.mjs reads
+//      status.period off the same ESPN scoreboard rows the scores come from.
 //      Fix: three clock-and-branch rules in the loop below, all built out of pieces the core
 //      already has. An intentional foul is the core's own two-shot free-throw outcome with the
 //      core's own FT probability, on a five-second clock instead of thirteen. Holding and hurrying
@@ -34,8 +39,11 @@
 //
 //   4. GARBAGE TIME. The core plays the last five minutes of a 25-point game with the starters.
 //      Real teams empty the bench, the gap between the units on the floor narrows, and margins
-//      stop growing. The core produced 53.9% of games finishing eleven or more points apart
-//      against a real 50.2%: the tails are too fat.
+//      stop growing. The core produced 53.6% of games finishing eleven or more points apart
+//      against a real 46.1%: the tails are too fat. (The real figure was quoted as 50.2% for
+//      a while. That counted every final on file against a simulated subset of two rated teams,
+//      which quietly handed the real column a pile of Division I against nobody. See
+//      tools/endgame.mjs.)
 //      Fix: once a game is decided, both sides' thresholds are pulled partway toward the midpoint
 //      of the pair. Nothing is retuned; the two sides simply stop being as different as they were.
 //
@@ -90,7 +98,29 @@ export function matchup(rowA, rowB, venue = "neutral", opts = {}) {
   m.sAu = urgent(m.sA, m.lr);                     // down three or more, late: more threes
   m.sBu = urgent(m.sB, m.lr);
   m.ladder = ladder(m.sA, m.sB, m.lr);            // playing to the score, in quantised steps
+  // Keyed so that playTracked can be handed DIFFERENT late options and actually get them. It used
+  // to read m.ladder unconditionally, so `late: { revertMax: 0.95 }` passed to playTracked changed
+  // nothing at all: the rung was picked from the new options and then looked up in a ladder built
+  // from the old ones. It failed silently, and it made the reversion look like it had no effect,
+  // which is exactly the claim tools/separation.mjs was trying to check.
+  m.lrKey = ladderKey(m.lr);
+  m.lrCache = new Map([[m.lrKey, { ladder: m.ladder, sAu: m.sAu, sBu: m.sBu }]]);
   return m;
+}
+
+/** The late-game options a ladder and its urgent sides actually depend on. */
+const ladderKey = (L) => `${L.revertFrom}|${L.revertScale}|${L.revertMax}|${L.revertSteps}|${L.threeBoost}`;
+
+/** The ladder and urgent sides for these options, built once per matchup per distinct setting. */
+function variantOf(m, L) {
+  const key = ladderKey(L);
+  if (key === m.lrKey) return m.lrCache.get(key);
+  let v = m.lrCache.get(key);
+  if (!v) {
+    v = { ladder: ladder(m.sA, m.sB, L), sAu: urgent(m.sA, L), sBu: urgent(m.sB, L) };
+    m.lrCache.set(key, v);
+  }
+  return v;
 }
 
 /**
@@ -126,10 +156,17 @@ function urgent(s, L) {
  *
  * This is the engine's largest measured defect, and the measurement is in tools/separation.mjs.
  * Replaying 2025-26 and regressing each real margin on the engine's expected margin gives a slope
- * of 0.987: the engine places teams almost exactly the right distance apart. But the real spread
- * of results around that expectation is 11.33 points and the engine's own is 13.04, so the engine
- * invents about fifteen per cent more game-to-game randomness than basketball has. Independent
+ * of 1.014: the engine places teams almost exactly the right distance apart. But the real spread
+ * of results around that expectation is 11.57 points and the engine's own is 13.26, so the engine
+ * invents about 15 per cent more game-to-game randomness than basketball has. Independent
  * possessions have no way to know the game is over.
+ *
+ * What this reversion is NOT is a cure for the blowout band. tools/separation.mjs --variants sweeps
+ * the strength from 0 to 0.95 and the share of games finishing 11+ apart sits at about 54%
+ * throughout, against a real 46%, while the slope walks from 1.014 to 1.092. Pulling the two
+ * sides together late cannot take back a margin that is already on the board: the fat tail is the
+ * excess noise above, not the endgame. So the mild setting is not a trade-off that was struck, it
+ * is the only part of the range that costs nothing.
  *
  * Fix: each possession, both sides are pulled toward the midpoint of the pair by an amount that
  * grows with the current margin. Nothing is retuned; the two sides simply stop being as different
@@ -172,6 +209,10 @@ const z3Of = (row) => { const z = Number(row[IX.Z3]); return Number.isFinite(z) 
 export function playTracked(m, rand, first = "B", { box = true, maxOT = 8, late } = {}) {
   const secs = m.secs || SECS;
   const L = late === false ? { ...LATE, on: false } : (late ? { ...LATE, ...late } : (m.lr || LATE));
+  // The ladder and the urgent sides have to match L, not the options the matchup was built with.
+  // When no `late` is passed, which is every call the site makes, this is m's own precomputed set
+  // and costs nothing.
+  const V = late && typeof late === "object" ? variantOf(m, L) : m;
   const cntA = box ? new Int16Array(30) : null, cntB = box ? new Int16Array(30) : null;
   const adjA = { oneAndOneMiss: 0, firstMade: 0 }, adjB = { oneAndOneMiss: 0, firstMade: 0 };
   let a = 0, b = 0, clock = 2400, turn = first === "A" ? "A" : "B";
@@ -191,8 +232,8 @@ export function playTracked(m, rand, first = "B", { box = true, maxOT = 8, late 
     const rem = L.on ? (clock > 0 ? clock : OT - (((-clock) % OT) || 0)) : Infinity;
     const lead = onA ? a - b : b - a;               // from the point of view of whoever has the ball
     // Playing to the score: the further apart the game is, the more alike the two sides become.
-    const r = L.on && m.ladder ? rung(lead, L) : 0;
-    if (r > 0) s = onA ? m.ladder[r][0] : m.ladder[r][1];
+    const r = L.on && V.ladder ? rung(lead, L) : 0;
+    if (r > 0) s = onA ? V.ladder[r][0] : V.ladder[r][1];
 
     if (L.on && lead > 0 && lead <= L.foulLeadMax
         && rem <= Math.min(L.foulMax, L.foulBase + L.foulPerPoint * lead)) {
@@ -210,7 +251,7 @@ export function playTracked(m, rand, first = "B", { box = true, maxOT = 8, late 
     } else {
       // Down three or more with the clock going: take threes. Only the three-point branch
       // threshold moves, which is the same lever extension 2 uses.
-      if (L.on && lead <= -L.threeLead && rem <= L.threeWindow) s = onA ? m.sAu : m.sBu;
+      if (L.on && lead <= -L.threeLead && rem <= L.threeWindow) s = onA ? V.sAu : V.sBu;
       c = possession(s, rand);
       fm = firstFreeThrowMade();                     // flags the core set during that call
       p = PT[c] + (c >= 20 && c <= 23 && fm ? 1 : 0);
@@ -263,7 +304,8 @@ export function playTracked(m, rand, first = "B", { box = true, maxOT = 8, late 
 //      the offensive rebound RATE came out 6.8% low: the denominator was too big.
 //      Fix: TEAM_REB of the defensive rebounds the core counts are reported as team rebounds
 //      instead. This is a counting convention, not a probability: no possession changes, and
-//      POSS does not use DR. tools/rebounds.mjs is the measurement.
+//      POSS does not use DR. The measurement is in tests/engine-lr.test.mjs, which asserts the
+//      reported rebounds per miss against the real league's figure.
 export const TEAM_REB = 0.081;
 
 const { FG_ATT, FG_MADE, TP_ATT, TP_MADE, DR_CODES } = TABLES;

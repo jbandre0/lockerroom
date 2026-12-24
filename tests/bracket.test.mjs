@@ -431,3 +431,26 @@ test("a champion weak enough really does drop into the play-in", () => {
   assert.ok(f.playIn.flat().some((t) => t.slug === upset.slug),
     "a champion that bad belongs in the play-in round");
 });
+
+test("the bracket's own size claims match the tree it builds", () => {
+  // js/bracket-worker.js opens by stating how many matchups a field can produce, and those two
+  // numbers were wrong: "about 2,400" against a real 2,850, and "1,024 different national finals"
+  // which is the figure for a clean 64-team bracket with no play-in games, not for the field this
+  // actually builds. A header number nobody can check is how that survives, so check it.
+  const tree = buildTree(slotsOf(F.regions));
+
+  let total = 0;
+  const byRound = new Map();
+  for (const n of tree.nodes) {
+    total += n.games.length;
+    byRound.set(n.round, (byRound.get(n.round) || 0) + n.games.length);
+  }
+  const finals = byRound.get(tree.depth);
+
+  assert.strictEqual(total, 2850, `the header says 2,850 conceivable matchups; the tree builds ${total}`);
+  assert.strictEqual(finals, 1440, `the header says 1,440 conceivable finals; the tree builds ${finals}`);
+
+  // And the thing the old numbers were confused with: a clean 64-team bracket really does have
+  // 1,024 finals, 32 from each half. That is a different bracket.
+  assert.strictEqual(32 * 32, 1024, "the 64-team figure the header used to quote");
+});

@@ -32,17 +32,30 @@ const rows = rowsFor(S.teams, cal, { hfa: S.hfa });
 
 // Only the games the simulation actually plays. This tool used to total the real distribution
 // over every final on file and the simulated one over the subset with two rated teams, and the
-// 577 games in the gap are almost all Division I against somebody else: blowouts. That flattered
+// 581 games in the gap are almost all Division I against somebody else: blowouts. That flattered
 // the engine. Counted like for like, real games finish eleven or more points apart 46.1% of the
-// time, not 50.2%, so the engine's 53.8% is nearly twice as far out as this page used to say.
+// time, not 50.2%, so the engine's 53.6% is nearly twice as far out as this page used to say.
 const playable = games.filter((g) => rows.get(g.home.id) && rows.get(g.away.id));
 const real = new Array(BANDS + 1).fill(0);
-let realN = 0;
+// THE REAL OVERTIME RATE, over exactly the games the bands above are measured on. This tool spent
+// a long time printing that the real rate "is not on file: ESPN's scoreboard feed here carries
+// final scores, not periods". The second half was never true. Every scoreboard row carries
+// status.period, and tools/espn.mjs simply did not read it. tools/fetch_periods.mjs backfills a
+// season into data/raw/<season>-periods.json, and if that file is there the comparison the whole
+// page is about stops being one-sided.
+const periodsPath = `data/raw/${season}-periods.json`;
+const periodsFile = fs.existsSync(path.join(ROOT, periodsPath)) ? read(periodsPath) : null;
+
+let realN = 0, realOt = 0, realOtKnown = 0;
 for (const g of playable) {
   const m = Math.abs(g.home.pts - g.away.pts);
   if (!Number.isFinite(m) || m === 0) continue;         // a real final is never a tie
   realN++;
   real[Math.min(BANDS, m)]++;
+  const per = periodsFile?.periods?.[g.id];
+  // Period 0 is ESPN's marker for a game that never tipped, the same cancellations
+  // tools/build_site_data.mjs filters on a missing box score. Two is regulation.
+  if (Number.isFinite(per) && per >= 2) { realOtKnown++; if (per > 2) realOt++; }
 }
 
 const sim = new Array(BANDS + 1).fill(0);
@@ -82,6 +95,9 @@ const out = {
   skippedGames: skipped,
   simOvertimeRate: otN / simN,
   simOvertimeRateNoLate: noLateOt / noLateN,
+  realOvertimeRate: realOtKnown ? realOt / realOtKnown : null,
+  realOvertimeGames: realOt,
+  realOvertimeKnown: realOtKnown,
   margins: Array.from({ length: BANDS }, (_, i) => {
     const m = i + 1;
     return { margin: m, real: real[m] / realN, sim: sim[m] / simN, noLate: noLate[m] / noLateN };
@@ -108,5 +124,10 @@ const r = (b) => b[1] / b[0];
 console.log(`\nthe shape the endgame makes: 3-5 against 1-2 is ${r([out.bands[0].real, out.bands[1].real]).toFixed(2)} in reality,`
   + ` ${r([out.bands[0].noLate, out.bands[1].noLate]).toFixed(2)} from the core, ${r([out.bands[0].sim, out.bands[1].sim]).toFixed(2)} with the endgame rules`);
 console.log(`simulated overtime rate: ${(out.simOvertimeRateNoLate * 100).toFixed(2)}% from the core, ${(out.simOvertimeRate * 100).toFixed(2)}% with the endgame rules`);
-console.log("  (the real overtime rate is not on file: ESPN's scoreboard feed here carries final scores, not periods)");
+if (out.realOvertimeRate === null) {
+  console.log(`  (the real rate needs data/raw/${season}-periods.json: run tools/fetch_periods.mjs ${season})`);
+} else {
+  console.log(`  real overtime rate: ${(out.realOvertimeRate * 100).toFixed(2)}% (${out.realOvertimeGames.toLocaleString()} of ${out.realOvertimeKnown.toLocaleString()} games with a period count)`);
+  console.log(`  the engine reaches overtime ${(out.realOvertimeRate / out.simOvertimeRate).toFixed(2)}x less often than the real game does`);
+}
 console.log("wrote data/endgame.json");

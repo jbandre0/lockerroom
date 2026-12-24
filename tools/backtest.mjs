@@ -167,7 +167,13 @@ for (let lo = 0; lo < 100; lo += 10) {
 // upsets: does it see them coming?
 const dogs = preds.filter((d) => Math.max(d.p, 1 - d.p) >= 0.8);
 const dogWins = dogs.filter((d) => (d.p >= 0.5) !== (d.homeWon === 1)).length;
+// The baseline this should be read against is NOT 20%. "At least 80% sure" is a bucket whose
+// average stated probability is a good deal higher than 80, so the upset rate it predicts for
+// itself is 1 minus that average, not 0.20. The page compared the observed rate to 20% and called
+// a near-exact match "roughly" right, which undersold it in both directions.
+const dogSaid = dogs.reduce((s, d) => s + Math.max(d.p, 1 - d.p), 0) / Math.max(1, dogs.length);
 console.log(`\nwhen the model was 80%+ sure: ${dogs.length} games, the underdog won ${dogWins} (${(100 * dogWins / dogs.length).toFixed(1)}%)`);
+console.log(`  it said ${(100 * dogSaid).toFixed(1)}% on average across those games, so it predicted ${(100 * (1 - dogSaid)).toFixed(1)}% upsets`);
 
 // March, and neutral floors, are the actual use case: report them on their own.
 const subset = (name, keep) => {
@@ -194,11 +200,25 @@ for (const s of slices) {
   console.log(`  ${s.name.padEnd(32)} ${String(s.n).padStart(5)} games  acc ${(s.acc * 100).toFixed(1)}%  Brier ${s.brier.toFixed(4)}  marginMAE ${s.marginMAE.toFixed(2)}  totalBias ${s.totalBias >= 0 ? "+" : ""}${s.totalBias.toFixed(2)}`);
 }
 
+// A FINGERPRINT OF THE MODEL THIS WAS MEASURED ON. The published accuracy.json was once built
+// before tools/dispersion.mjs --write put `gain.stl` into data/calibration.json, and was never
+// rebuilt afterwards: the site went on quoting an out-of-sample record belonging to a model that
+// no longer existed. Nothing announced it, because a stale accuracy file looks exactly like a
+// fresh one. Recording what the engine was calibrated to at measurement time makes the staleness
+// a test failure (tests/data.test.mjs) instead of an invisible one.
+const calFingerprint = {
+  built: cal.built ?? null,
+  gain: Object.fromEntries(Object.entries(cal.gain || {}).map(([k, v]) => [k, Number(v.toFixed(9))])),
+  mu: Object.fromEntries(Object.entries(cal.mu || {}).map(([k, v]) => [k, Number(v.toFixed(9))])),
+};
+
 const out = {
   season, built: new Date().toISOString(), sims: SIMS, step: STEP, slices,
+  calibration_used: calFingerprint,
   firstCutoff: firstCut, cutoffs: cutoffs.length, n: preds.length,
   models: { engine, ratingOnly, homeAlways }, totals, calibration: bins,
-  highConfidence: { n: dogs.length, upsets: dogWins, rate: dogWins / Math.max(1, dogs.length) },
+  highConfidence: { n: dogs.length, upsets: dogWins, rate: dogWins / Math.max(1, dogs.length),
+    said: dogSaid, expected: 1 - dogSaid },
   byMonth: byMonth(),
 };
 writeFileSync("data/accuracy.json", JSON.stringify(out, null, 1));

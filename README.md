@@ -54,8 +54,10 @@ Web Worker so the page stays responsive.
 ## The engine, and what was changed
 
 The simulation core in `js/engine.js` is carried over from
-[Hardwood](https://github.com/jbandre0/hardwood) unchanged, except for making three private things
-exported. Its probability tables were tuned by hand over a long time;
+[Hardwood](https://github.com/jbandre0/hardwood) unchanged, except for exporting three internals
+`js/engine-lr.js` needs and a consumer otherwise would not: `TABLES`, `firstFreeThrowMade` and
+`wasOneAndOne`. (Named rather than counted, so the claim is checkable against the import at the
+top of `js/engine-lr.js`.) Its probability tables were tuned by hand over a long time;
 `tests/engine.test.mjs` hashes them, so an edit to that file fails the suite instead of quietly
 shifting every prediction on the site.
 
@@ -93,9 +95,14 @@ Measured, not guessed, and all of it is on the accuracy page:
   almost exactly the right distance apart; but real results land 11.6 points either side of that
   expectation and the engine's own simulations land 13.3, so it puts about 15% more randomness into
   a game than basketball has. That one number is the cause of the blowouts, the missing single-digit
-  games and most of what is left of the endgame gap. A reversion rule strong enough to fix the
-  margin histogram drags the slope to 1.39, so it is deliberately left mild: **the prediction wins
-  and the chart stays wrong.**
+  games and most of what is left of the endgame gap. A reversion rule that pulls the two sides
+  together as the margin grows is in the engine, but mild. The justification used to be that a
+  stronger setting "fixes the margin histogram" at a slope of 1.39, which nobody had run.
+  `tools/separation.mjs --variants` runs it now, and the real answer is blunter: sweeping the
+  strength from 0 to 0.95 leaves the blowout band at about 54% throughout, against a real
+  46%, while the slope walks 1.01 → 1.09. There is no setting that buys the chart, so
+  **the mild setting is not a trade-off that was struck; it is the only part of the range that
+  costs nothing.**
 - **Too many blowouts.** 53.6% of simulated games finish eleven or more points apart against 46.1%
   in reality. The README and the site used to say the gap was about four points; it is seven and a
   half. `tools/endgame.mjs` was totalling the real distribution over every game on file and the
@@ -169,8 +176,15 @@ node tools/calibrate.mjs 2026
 ```
 
 ```bash
-node tools/backtest.mjs 2026
+node tools/backtest.mjs 2026 --sims 1200
 ```
+
+`--sims` is in that command on purpose. The published `data/accuracy.json` was built at 1200 and
+the tool's own default is 1500, so the command as it used to read here would not reproduce the
+file it is supposed to rebuild: every figure on the Accuracy page would shift by a tenth of a
+point or so and nothing would say why. The count that built a file is recorded in it, and
+`tests/data.test.mjs` checks that this command and that record still agree. Raising it is fine;
+raising it silently is not.
 
 The three tools that measure what the engine gets wrong. None of them changes anything unless you
 pass `--write`, and only `dispersion` has anything to write: it owns `gain` and `mu` in
@@ -179,8 +193,12 @@ untouched rather than refitting. The two tools fit two different things into the
 `dispersion --write` only when you mean to change how far apart the engine puts teams.
 
 ```bash
-node tools/separation.mjs 2026
+node tools/separation.mjs 2026 --variants
 ```
+
+`--variants` replays the season under the alternatives this project refuses: the reversion
+strength swept from 0 to 0.95, and the turnover spread correction `dispersion` declines by name.
+Both refusals are argued from a number on the site, so both numbers have to exist.
 
 ```bash
 node tools/dispersion.mjs 2026
@@ -188,6 +206,13 @@ node tools/dispersion.mjs 2026
 
 ```bash
 node tools/endgame.mjs 2026
+```
+
+`endgame` reports the real overtime rate only if `data/raw/<season>-periods.json` is there. It is
+a side file because backfilling it must not rewrite the games file the whole model is fitted on:
+
+```bash
+node tools/fetch_periods.mjs 2026
 ```
 
 ```bash

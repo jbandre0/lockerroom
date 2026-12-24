@@ -70,7 +70,7 @@ const varOf = (a, keep) => covOf(a, a, keep);
  * reliability  per-stat k values borrowed from a fuller season (recommended mid-season)
  * prior        a previous season's payload, blended in while this season is thin
  */
-export function buildSeason({ teams, rows, season, reliability = null, prior = null, ridge = 4, ramp = 12, minGames = 1 }) {
+export function buildSeason({ teams, rows, season, reliability = null, reliabilityFrom = null, prior = null, ridge = 4, ramp = 12, minGames = 1 }) {
   const byId = new Map(teams.map((t) => [t.id, t]));
   const counts = new Map();
   for (const r of rows) counts.set(r.off, (counts.get(r.off) || 0) + 1);
@@ -312,6 +312,10 @@ export function buildSeason({ teams, rows, season, reliability = null, prior = n
   return {
     season, built: new Date().toISOString(), games: use.length / 2, teams: out.length,
     hfa: HFA, hfaSource, ridge, ramp, prior: prior?.season ?? null,
+    // Where the split-half reliability shares came from. Same reason as hfaSource: a borrowed
+    // constant and a measured one look identical once they are in the file, and the About page
+    // was presenting last season's shares as this season's measurement.
+    reliabilityFrom: reliability ? (reliabilityFrom ?? null) : season,
     league: Object.fromEntries(Object.entries(fit).map(([k, v]) => [k, { league: v.league, home: v.home }])),
     reliability: Object.fromEntries(Object.entries(fit).map(([k, v]) => [k, { off: v.k.off, def: v.k.def, rel: v.rel }])),
     teams: out,

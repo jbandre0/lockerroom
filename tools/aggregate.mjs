@@ -31,6 +31,7 @@ console.log(`season ${season}: ${rows.length / 2} D-I vs D-I games with a box`);
 const payload = buildSeason({
   teams, rows, season,
   reliability: relFrom?.reliability || null,
+  reliabilityFrom: relFrom?.season ?? null,
   prior,
   ridge: Number(flag("ridge") ?? 4),
   ramp: Number(flag("ramp") ?? 12),
