@@ -57,14 +57,50 @@ export const f2 = (x) => (Number.isFinite(x) ? x.toFixed(2) : "–");
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const el = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 
-/** A team's name with its logo, or a monogram when there is no logo. */
+/**
+ * A team's name with its logo, or a monogram when there is no logo.
+ *
+ * TWO ESCAPING BUGS LIVED ON THE LINE BELOW, both from escaping at the wrong moment.
+ *
+ * The logo used to carry an inline `onerror` that built the fallback badge, with the badge text
+ * interpolated through esc(). esc() is an HTML escaper and that position is a JavaScript string
+ * literal inside an HTML attribute: esc turns ' into &#39;, the HTML parser turns &#39; back into
+ * ' before the JS engine ever sees it, and the string literal ends early. What the engine
+ * received for an abbreviation starting with an apostrophe was `textContent:''+wi'}))`. It was
+ * not exploitable, because .slice(0, 4) capped the attacker's text at four characters, which is
+ * enough for a syntax error and not enough for a payload, and no team in either season has a
+ * quote in the first four characters. It was still the wrong escaper for the context, and the
+ * fix for that class is not a better escaper: it is not generating code from data. The badge text
+ * now rides in a data attribute, where esc() is correct, and one delegated listener does the
+ * replacing.
+ *
+ * The second was quieter. `name` was escaped and THEN sliced, so a four-character slice could cut
+ * an HTML entity in half and the result was escaped a second time: a name beginning with "&"
+ * became "&amp" and then "&amp;amp". Slice the raw text, escape once, at the point of insertion.
+ */
 export function teamChip(t, { link = true, short = true } = {}) {
-  const name = esc(short ? (t.short || t.name) : t.name);
+  const raw = String((short ? (t.short || t.name) : t.name) ?? "");
+  const badge = String(t.abbrev || raw).slice(0, 4);
   const mark = t.logo
-    ? `<img src="${esc(t.logo)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'mono-badge',textContent:'${esc((t.abbrev || name).slice(0, 4))}'}))">`
-    : `<span class="mono-badge">${esc((t.abbrev || name).slice(0, 4))}</span>`;
-  const inner = `${mark}<span class="nm">${name}</span>`;
+    ? `<img src="${esc(t.logo)}" alt="" loading="lazy" data-badge="${esc(badge)}">`
+    : `<span class="mono-badge">${esc(badge)}</span>`;
+  const inner = `${mark}<span class="nm">${esc(raw)}</span>`;
   return link ? `<a class="team" href="team.html?t=${encodeURIComponent(t.slug)}">${inner}</a>` : `<span class="team">${inner}</span>`;
+}
+
+// One listener for every logo on the page, instead of one inline handler per chip. `error` does
+// not bubble, so this listens in the capture phase; that is the whole reason delegation is not
+// the obvious one-liner here. Installed when this module loads, which is before any chip exists,
+// because every page imports shell() from here before it renders anything.
+if (typeof document !== "undefined") {
+  document.addEventListener("error", (e) => {
+    const img = e.target;
+    if (!img || img.tagName !== "IMG" || !img.hasAttribute("data-badge")) return;
+    const span = document.createElement("span");
+    span.className = "mono-badge";
+    span.textContent = img.getAttribute("data-badge");   // textContent: no parsing, no escaping
+    img.replaceWith(span);
+  }, true);
 }
 
 /** Ordinal, for ranks. */
@@ -386,6 +422,42 @@ export function sortable(table) {
 }
 
 /** A table view for a chart, so no figure is colour-only. */
+/**
+ * The table view behind a distribution figure.
+ *
+ * The house rules in this file have always said "a table view behind every figure so nothing is
+ * colour-only", and six figures did not have one: the margin, total and two score distributions
+ * on the matchup page, the upset distribution on the bracket page, and the strengths bars on the
+ * team page. A reader who cannot separate the two series, or who is on a screen reader, got the
+ * aria summary and nothing else. Four of those six are distributions of exactly this shape, so
+ * the table belongs here next to tableFold rather than copied into each page.
+ *
+ * Empty tails are trimmed on the same rule distChart uses, so the table covers the bars actually
+ * drawn rather than a hundred rows of zero.
+ */
+export function distTable(h, { fmt = (v) => String(v), label = "games", caption = "Show the numbers" } = {}) {
+  const total = h.counts.reduce((s, v) => s + v, 0) || 1;
+  const floor = total * 0.00012;
+  let i0 = 0, i1 = h.counts.length - 1;
+  while (i0 < i1 && h.counts[i0] <= floor) i0++;
+  while (i1 > i0 && h.counts[i1] <= floor) i1--;
+
+  let run = 0;
+  for (let i = 0; i < i0; i++) run += h.counts[i];
+  const rows = [];
+  for (let i = i0; i <= i1; i++) {
+    const n = h.counts[i];
+    run += n;
+    // Empty bins are counted into the cumulative column and then left out of the table, because
+    // the chart does not draw a bar for them either and a row is read as a thing that happened.
+    // On the matchup page that put a row labelled "tie" in a table of 40,000 simulated games,
+    // every one of which was played to a winner.
+    if (n === 0) continue;
+    rows.push([esc(fmt(h.lo + i)), n.toLocaleString(), pct(n / total, 2), pct(run / total, 1)]);
+  }
+  return tableFold(rows, { head: ["Value", label[0].toUpperCase() + label.slice(1), "Share", "Cumulative"], caption });
+}
+
 export function tableFold(rows, { head, caption = "Show the numbers" }) {
   return `<details class="tablefold"><summary>${esc(caption)}</summary>
     <div class="tablewrap"><table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>

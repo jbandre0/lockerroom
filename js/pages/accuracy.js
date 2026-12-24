@@ -286,7 +286,25 @@ function render(A, C, idx, EG, D, P) {
     </section>
   `;
 
-  // ---- calibration -------------------------------------------------------------------------
+  /**
+ * The y range for the endgame figure, from the data rather than from a constant.
+ *
+ * It was [2.5, 6.5]. The real share at a 16-point margin is 2.4987%, which is under the floor by
+ * roughly a thousandth of a percentage point, so the real line quietly stopped one step short of
+ * the right-hand edge and nothing said why. On the one chart whose entire argument is "the
+ * engine's tail is wrong", the tail was the part being cropped. The table behind it was always
+ * right, which is how it went unnoticed.
+ *
+ * Padded by a twentieth of the range and rounded outwards to a half, so the axis still lands on
+ * readable numbers instead of 2.4987.
+ */
+function egDomain(show) {
+  const ys = show.flatMap((m) => [m.real * 100, m.sim * 100]);
+  const lo = Math.min(...ys), hi = Math.max(...ys), pad = Math.max(0.1, (hi - lo) / 20);
+  return [Math.floor((lo - pad) * 2) / 2, Math.ceil((hi + pad) * 2) / 2];
+}
+
+// ---- calibration -------------------------------------------------------------------------
   lineChart(out.querySelector("#cal"), [{
     label: "the model",
     color: "var(--series-1)",
@@ -313,7 +331,7 @@ function render(A, C, idx, EG, D, P) {
       { label: "real", color: "var(--series-1)", points: show.map((m) => ({ x: m.margin, y: m.real * 100, m, which: "real" })) },
       { label: "simulated", color: "var(--series-2)", points: show.map((m) => ({ x: m.margin, y: m.sim * 100, m, which: "sim" })) },
     ], {
-      width: 620, height: 270, xDomain: [1, 16], yDomain: [2.5, 6.5],
+      width: 620, height: 270, xDomain: [1, 16], yDomain: egDomain(show),
       xLabel: "final margin (points)", yLabel: "share of games (%)",
       fmtX: (v) => String(Math.round(v)), fmtY: (v) => v.toFixed(1),
       directLabel: false,

@@ -10,7 +10,7 @@ import { bootstrap, fail } from "../data.js";
 import { rowsFor } from "../model.js";
 import { ROUND_NAMES } from "../bracket-worker.js";
 import { FORMATS, buildField, confOf, slotsOf, fieldProblems } from "../bracket-field.js";
-import { shell, pct, f1, f2, esc, el, teamChip, distChart, barRows, tableFold, sortable } from "../ui.js";
+import { shell, pct, f1, f2, esc, el, teamChip, distChart, barRows, tableFold, distTable, sortable } from "../ui.js";
 
 shell({ page: "bracket.html" });
 const out = document.getElementById("out");
@@ -324,6 +324,7 @@ function show(R, prec) {
       <p class="note">${R.mc.T.toLocaleString()} whole tournaments, counting every one of the
       ${R.mc.seedable} seeded games in which the better seed lost. A perfect-chalk bracket is zero. Nobody gets zero.</p>
       <div id="upsetChart"></div>
+      <div id="upsetTable" style="margin-top:10px"></div>
       <p class="note">The single most likely Final Four is
       <b>${R.mc.mostLikelyF4.teams.map((k) => esc(T(k).short)).join(", ")}</b>, and it comes up
       ${pct(R.mc.mostLikelyF4.p, 2)} of the time. That is the most likely one out of
@@ -412,6 +413,10 @@ function show(R, prec) {
     xLabel: `games the better seed lost, of ${R.mc.seedable}`, label: "brackets",
     markers: [{ at: Math.round(R.mc.upsetsMean), label: "average", color: "var(--text-2)" }],
     aria: "Distribution of the number of upsets per simulated tournament",
+  });
+  // The table behind the figure, per the house rules in js/ui.js.
+  res.querySelector("#upsetTable").innerHTML = distTable({ lo, counts: hist.slice(lo, hi + 1) }, {
+    label: "brackets", caption: "Show every upset count",
   });
 
   // ---- first round -------------------------------------------------------------------------

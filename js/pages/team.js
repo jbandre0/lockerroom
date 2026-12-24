@@ -1,6 +1,6 @@
 // One team: its rating, what it does well, how it got here, and who it plays next.
 
-import { shell, teamChip, barRows, wireRowLinks, pct, f1, f2, sgn, esc, ord } from "../ui.js";
+import { shell, teamChip, barRows, wireRowLinks, pct, f1, f2, sgn, esc, ord, tableFold } from "../ui.js";
 import { bootstrap, fail } from "../data.js";
 import { rankIn, strengthsFor } from "../stats.js";
 
@@ -49,6 +49,7 @@ function render(S, t, preds) {
           <p class="tiny dim" style="margin:-6px 0 12px">Each bar is where the team sits among all ${n}, after adjusting for who it played.
           Longer is better, whichever direction the underlying stat runs.</p>
           <div id="strengths"></div>
+          <div id="strengthsTable" style="margin-top:10px"></div>
         </div>
 
         <div class="card">
@@ -124,6 +125,13 @@ function render(S, t, preds) {
     colorOf: (d) => (d.value >= 0.66 ? "var(--series-3)" : d.value >= 0.33 ? "var(--series-1)" : "var(--series-2)"),
     aria: "Where this team ranks in each skill",
   });
+
+  // The table behind the figure, per the house rules in js/ui.js. The bars are coloured by band
+  // and labelled only with a rank, so without this the percentile itself was colour-only.
+  document.querySelector("#strengthsTable").innerHTML = tableFold(
+    strengths.map((s) => [esc(s.label), ord(s.rank), `${(s.value * 100).toFixed(0)}th percentile`]),
+    { head: ["Skill", `Rank of ${n}`, "Percentile"], caption: "Show the numbers" },
+  );
 }
 
 

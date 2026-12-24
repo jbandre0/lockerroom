@@ -1,6 +1,6 @@
 // The matchup page: two teams, 40,000 simulated games, and everything readable off them.
 
-import { shell, teamChip, teamPicker, distChart, barRows, pct, f1, f2, sgn, esc, el, ord, tableFold } from "../ui.js";
+import { shell, teamChip, teamPicker, distChart, barRows, pct, f1, f2, sgn, esc, el, ord, tableFold, distTable } from "../ui.js";
 import { bootstrap, fail, accuracy } from "../data.js";
 import { rowFor } from "../model.js";
 import { coverProb, overProb, quantile, marginBetween, odds, shape, keyFactors } from "../sim.js";
@@ -144,6 +144,7 @@ function render(r, venue) {
         <h2>How the margin lands</h2>
         <p class="tiny dim" style="margin:-6px 0 10px">Every simulated final margin, from ${esc(nameB)}'s best night on the left to ${esc(nameA)}'s on the right. The dashed line is a tie.</p>
         <div id="marginChart"></div>
+        <div id="marginTable" style="margin-top:10px"></div>
         <div class="legend">
           <span><span class="swatch" style="background:var(--series-2)"></span> ${esc(nameB)} wins (${pct(r.pB)})</span>
           <span><span class="swatch" style="background:var(--series-1)"></span> ${esc(nameA)} wins (${pct(r.pA)})</span>
@@ -159,6 +160,7 @@ function render(r, venue) {
       <div class="card">
         <h2>How the total lands</h2>
         <div id="totalChart"></div>
+        <div id="totalTable" style="margin-top:10px"></div>
         <p class="tiny dim" style="margin-top:8px">Mean ${f1(r.total.mean)}, median ${medTotal}, standard deviation ${f1(r.total.sd)}.</p>
       </div>
 
@@ -231,6 +233,7 @@ function render(r, venue) {
         <h2>Scores</h2>
         <div id="scoreA"></div>
         <div id="scoreB" style="margin-top:14px"></div>
+        <div id="scoreTable" style="margin-top:10px"></div>
         <div class="legend">
           <span><span class="swatch" style="background:var(--series-1)"></span> ${esc(nameA)}</span>
           <span><span class="swatch" style="background:var(--series-2)"></span> ${esc(nameB)}</span>
@@ -267,6 +270,15 @@ function render(r, venue) {
   distChart($("#scoreA"), r.hist.scoreA, { color: "var(--series-1)", height: 120, xLabel: `${nameA} points`, aria: `${nameA} score distribution` });
   distChart($("#scoreB"), r.hist.scoreB, { color: "var(--series-2)", height: 120, xLabel: `${nameB} points`, aria: `${nameB} score distribution` });
 
+  // The table view behind each figure, per the house rules in js/ui.js. Two score distributions
+  // share one table, side by side, because reading them against each other is the point.
+  $("#marginTable").innerHTML = distTable(r.hist.margin, {
+    fmt: (v) => (v > 0 ? `${nameA} by ${v}` : v < 0 ? `${nameB} by ${-v}` : "tie"),
+    caption: "Show every margin",
+  });
+  $("#totalTable").innerHTML = distTable(r.hist.total, { caption: "Show every total" });
+  $("#scoreTable").innerHTML = scoreTable(r.hist.scoreA, r.hist.scoreB, nameA, nameB);
+
   const factors = keyFactors(r, { labelA: nameA, labelB: nameB }).slice(0, 10);
   barRows($("#factorChart"), factors.map((f) => ({ label: f.label, value: f.r })), {
     signed: true, labelW: 180,
@@ -299,6 +311,29 @@ function accNote() {
   return `On ${E.n.toLocaleString()} games it had never seen, this model called winners
     ${pct(E.acc, 1)} of the time and its stated probabilities matched reality closely, but its
     average miss on the final margin was ${f1(E.marginMAE)} points.`;
+}
+
+/**
+ * One table for both score distributions, because the figure is two charts about one question
+ * and splitting them into two folds would make them harder to compare than the picture is.
+ * Shares are each team's own, so each column sums to 100%.
+ */
+function scoreTable(a, b, nameA, nameB) {
+  const sum = (h) => h.counts.reduce((s, v) => s + v, 0) || 1;
+  const tA = sum(a), tB = sum(b);
+  const at = (h, v) => (v < h.lo ? 0 : h.counts[v - h.lo] ?? 0);
+  const lo = Math.min(a.lo, b.lo);
+  const hi = Math.max(a.lo + a.counts.length, b.lo + b.counts.length) - 1;
+  const rows = [];
+  for (let v = lo; v <= hi; v++) {
+    const na = at(a, v), nb = at(b, v);
+    if (na === 0 && nb === 0) continue;
+    rows.push([String(v), na.toLocaleString(), pct(na / tA, 2), nb.toLocaleString(), pct(nb / tB, 2)]);
+  }
+  return tableFold(rows, {
+    head: ["Points", `${nameA} games`, `${nameA} share`, `${nameB} games`, `${nameB} share`],
+    caption: "Show every score",
+  });
 }
 
 function tile(k, v, n) {
