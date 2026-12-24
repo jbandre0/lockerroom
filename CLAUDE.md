@@ -66,4 +66,10 @@ Rebuilding data is in `README.md`. `calibrate` and `backtest` need a completed s
 - Charts follow the house rules in `js/ui.js`: one axis (never two scales on one chart; use small
   multiples), thin marks, a recessive grid, a hover layer, a legend whenever two series share a
   chart, and a table view behind every figure so nothing is colour-only.
+- **The table view is the one house rule the code enforces.** `distChart`, `barRows` and
+  `lineChart` take `table: { into }`, `table: { sharedWith }` or `table: { none: "why not" }`, and
+  throw without one, because the rule sat in a comment for a long time while six figures broke it.
+  Checking it from outside does not work and `tools/doctor.mjs` records why, at length, so nobody
+  tries a third time. `tests/ui.test.mjs` asserts that no figure currently claims an exemption; if
+  you add one, that is a decision to make on purpose and in the open.
 - Prose on the site is direct and does not oversell. If a number is shaky, the page says so.

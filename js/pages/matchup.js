@@ -1,6 +1,6 @@
 // The matchup page: two teams, 40,000 simulated games, and everything readable off them.
 
-import { shell, teamChip, teamPicker, distChart, barRows, pct, f1, f2, sgn, esc, el, ord, tableFold, distTable } from "../ui.js";
+import { shell, teamChip, teamPicker, distChart, barRows, pct, f1, f2, sgn, esc, el, ord, tableFold } from "../ui.js";
 import { bootstrap, fail, accuracy } from "../data.js";
 import { rowFor } from "../model.js";
 import { coverProb, overProb, quantile, marginBetween, odds, shape, keyFactors } from "../sim.js";
@@ -255,29 +255,37 @@ function render(r, venue) {
   </div>`;
 
   // ---- charts ----
+  // Each figure names its table view. js/ui.js throws without one.
   distChart($("#marginChart"), r.hist.margin, {
     color: "var(--series-2)", colorHi: "var(--series-1)", splitAt: 1,
     xLabel: `final margin for ${nameA}`,
     fmt: (v) => (v > 0 ? `+${v}` : String(v)),
     markers: [{ at: 0, label: "tie", color: "var(--text-2)" }],
     aria: `Distribution of simulated final margins for ${nameA}`,
+    table: {
+      into: $("#marginTable"),
+      // The table spells the margin out, where the axis only has room for a sign.
+      fmt: (v) => (v > 0 ? `${nameA} by ${v}` : v < 0 ? `${nameB} by ${-v}` : "tie"),
+      caption: "Show every margin",
+    },
   });
   distChart($("#totalChart"), r.hist.total, {
     color: "var(--series-3)", xLabel: "combined points", height: 170,
     markers: [{ at: Math.round(r.total.mean), label: f1(r.total.mean), color: "var(--text-2)" }],
     aria: "Distribution of simulated game totals",
+    table: { into: $("#totalTable"), caption: "Show every total" },
   });
-  distChart($("#scoreA"), r.hist.scoreA, { color: "var(--series-1)", height: 120, xLabel: `${nameA} points`, aria: `${nameA} score distribution` });
-  distChart($("#scoreB"), r.hist.scoreB, { color: "var(--series-2)", height: 120, xLabel: `${nameB} points`, aria: `${nameB} score distribution` });
-
-  // The table view behind each figure, per the house rules in js/ui.js. Two score distributions
-  // share one table, side by side, because reading them against each other is the point.
-  $("#marginTable").innerHTML = distTable(r.hist.margin, {
-    fmt: (v) => (v > 0 ? `${nameA} by ${v}` : v < 0 ? `${nameB} by ${-v}` : "tie"),
-    caption: "Show every margin",
-  });
-  $("#totalTable").innerHTML = distTable(r.hist.total, { caption: "Show every total" });
+  // The two score distributions share one table on purpose: both teams in one five-column view,
+  // because reading them against each other is the point of drawing both.
   $("#scoreTable").innerHTML = scoreTable(r.hist.scoreA, r.hist.scoreB, nameA, nameB);
+  distChart($("#scoreA"), r.hist.scoreA, {
+    color: "var(--series-1)", height: 120, xLabel: `${nameA} points`,
+    aria: `${nameA} score distribution`, table: { sharedWith: $("#scoreTable") },
+  });
+  distChart($("#scoreB"), r.hist.scoreB, {
+    color: "var(--series-2)", height: 120, xLabel: `${nameB} points`,
+    aria: `${nameB} score distribution`, table: { sharedWith: $("#scoreTable") },
+  });
 
   const factors = keyFactors(r, { labelA: nameA, labelB: nameB }).slice(0, 10);
   barRows($("#factorChart"), factors.map((f) => ({ label: f.label, value: f.r })), {
@@ -285,11 +293,12 @@ function render(r, venue) {
     colorOf: (d) => (d.value >= 0 ? "var(--series-1)" : "var(--series-2)"),
     fmt: (v) => (v >= 0 ? `+${v.toFixed(2)}` : v.toFixed(2)),
     aria: "Correlation between each stat line and winning",
+    table: {
+      into: $("#factorTable"),
+      rows: factors.map((f) => [esc(f.label), f.r >= 0 ? `+${f.r.toFixed(3)}` : f.r.toFixed(3), f2(f.mean)]),
+      head: ["Stat", `Correlation with ${nameA} winning`, "Average"],
+    },
   });
-  $("#factorTable").innerHTML = tableFold(
-    factors.map((f) => [esc(f.label), f.r >= 0 ? `+${f.r.toFixed(3)}` : f.r.toFixed(3), f2(f.mean)]),
-    { head: ["Stat", `Correlation with ${nameA} winning`, "Average"], caption: "Show the numbers" },
-  );
 
   renderConditional(r, nameA, nameB);
   renderCompare();

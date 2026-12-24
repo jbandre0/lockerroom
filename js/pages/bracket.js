@@ -10,7 +10,7 @@ import { bootstrap, fail } from "../data.js";
 import { rowsFor } from "../model.js";
 import { ROUND_NAMES } from "../bracket-worker.js";
 import { FORMATS, buildField, confOf, slotsOf, fieldProblems } from "../bracket-field.js";
-import { shell, pct, f1, f2, esc, el, teamChip, distChart, barRows, tableFold, distTable, sortable } from "../ui.js";
+import { shell, pct, f1, f2, esc, el, teamChip, distChart, barRows, sortable } from "../ui.js";
 
 shell({ page: "bracket.html" });
 const out = document.getElementById("out");
@@ -396,13 +396,15 @@ function show(R, prec) {
     colorOf: (d) => (d.seed <= 4 ? "var(--series-1)" : d.seed <= 8 ? "var(--series-3)" : "var(--series-4)"),
     fmt: (v) => pct(v, 1),
     aria: "Combined odds of winning the tournament by seed line",
+    table: {
+      into: res.querySelector("#seedTable"),
+      rows: lines.map((d) => [d.label, pct(d.s16, 1), pct(d.f4, 1), pct(d.value, 1)]),
+      head: ["Seed line", "Sweet 16", "Final Four", "Champion"],
+      caption: "Show the seed-line numbers",
+    },
   });
   res.querySelector("#seedChart").insertAdjacentHTML("afterend",
     `<div class="legend"><span>Bars are the combined chance that <b>some</b> team on that seed line wins the whole thing.</span></div>`);
-  res.querySelector("#seedTable").innerHTML = tableFold(
-    lines.map((d) => [d.label, pct(d.s16, 1), pct(d.f4, 1), pct(d.value, 1)]),
-    { head: ["Seed line", "Sweet 16", "Final Four", "Champion"], caption: "Show the seed-line numbers" },
-  );
 
   // ---- upset distribution ------------------------------------------------------------------
   const hist = R.mc.upsetsHist;
@@ -413,10 +415,7 @@ function show(R, prec) {
     xLabel: `games the better seed lost, of ${R.mc.seedable}`, label: "brackets",
     markers: [{ at: Math.round(R.mc.upsetsMean), label: "average", color: "var(--text-2)" }],
     aria: "Distribution of the number of upsets per simulated tournament",
-  });
-  // The table behind the figure, per the house rules in js/ui.js.
-  res.querySelector("#upsetTable").innerHTML = distTable({ lo, counts: hist.slice(lo, hi + 1) }, {
-    label: "brackets", caption: "Show every upset count",
+    table: { into: res.querySelector("#upsetTable"), caption: "Show every upset count" },
   });
 
   // ---- first round -------------------------------------------------------------------------

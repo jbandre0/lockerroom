@@ -6,7 +6,7 @@
 // This page exists to make the model falsifiable. If a number here is bad, it says so.
 
 import { accuracy, calibration, endgame, dispersion, separation, index, fail } from "../data.js";
-import { shell, pct, f1, f2, sgn, esc, lineChart, barRows, tableFold, el } from "../ui.js";
+import { shell, pct, f1, f2, sgn, esc, lineChart, barRows, el } from "../ui.js";
 
 /** Brier scores read better without the leading zero: .198, not 0.198. */
 function brier(v) { return Number.isFinite(v) ? v.toFixed(3).replace(/^0/, "") : "–"; }
@@ -76,7 +76,7 @@ function render(A, C, idx, EG, D, P) {
       the games before it), and picking the home team every single time. Brier score, so shorter is
       better.</p>
       <div id="models"></div>
-      <div class="tablewrap" style="margin-top:14px">
+      <div class="tablewrap" id="modelsTable" style="margin-top:14px">
         <table>
           <thead><tr><th>Model</th><th class="num">Winner</th><th class="num">Brier</th><th class="num">Log loss</th><th class="num">Margin MAE</th><th class="num">Margin bias</th></tr></thead>
           <tbody>
@@ -318,11 +318,13 @@ function egDomain(show) {
     aria: "Calibration: predicted win probability against observed win rate, with a perfect-calibration diagonal",
     tipOf: (p) => `said <b>${pct(p.b.said)}</b> &rarr; won <b>${pct(p.b.got)}</b><br>
       <span class="dim">${p.b.n.toLocaleString()} games in the ${p.b.lo}&ndash;${p.b.hi}% band</span>`,
+    table: {
+      into: out.querySelector("#calTable"),
+      rows: A.calibration.map((b) => [`${b.lo}–${b.hi}%`, b.n.toLocaleString(), pct(b.said), pct(b.got), sgn((b.got - b.said) * 100)]),
+      head: ["Band", "Games", "Model said", "Actually won", "Miss (pts)"],
+      caption: "Show the calibration numbers",
+    },
   });
-  out.querySelector("#calTable").innerHTML = tableFold(
-    A.calibration.map((b) => [`${b.lo}–${b.hi}%`, b.n.toLocaleString(), pct(b.said), pct(b.got), sgn((b.got - b.said) * 100)]),
-    { head: ["Band", "Games", "Model said", "Actually won", "Miss (pts)"], caption: "Show the calibration numbers" },
-  );
 
   // ---- the endgame -----------------------------------------------------------------------
   if (EG) {
@@ -339,6 +341,13 @@ function egDomain(show) {
       aria: "Share of games ending at each final margin, real against simulated",
       tipOf: (p) => `<b>${p.m.margin} point${p.m.margin > 1 ? "s" : ""}</b><br>
         real ${pct(p.m.real, 2)}<br>simulated ${pct(p.m.sim, 2)}`,
+      table: {
+        into: out.querySelector("#egTable"),
+        rows: EG.bands.map((b) => [b.name, pct(b.real, 2), pct(b.sim, 2), sgn((b.sim - b.real) * 100, 2)])
+          .concat([["simulated overtime rate", "–", pct(EG.simOvertimeRate, 2), "understated"]]),
+        head: ["Final margin", "Real", "Simulated", "Gap (pts)"],
+        caption: "Show the margin bands",
+      },
     });
     host.insertAdjacentHTML("afterend", `
       <div class="legend">
@@ -348,11 +357,6 @@ function egDomain(show) {
       <p class="note">Watch the real line climb from one point to four and then fall away. The
       simulated line is almost flat through there. That bump is the endgame, and the engine does
       not have one.</p>`);
-    out.querySelector("#egTable").innerHTML = tableFold(
-      EG.bands.map((b) => [b.name, pct(b.real, 2), pct(b.sim, 2), sgn((b.sim - b.real) * 100, 2)])
-        .concat([["simulated overtime rate", "–", pct(EG.simOvertimeRate, 2), "understated"]]),
-      { head: ["Final margin", "Real", "Simulated", "Gap (pts)"], caption: "Show the margin bands" },
-    );
   } else {
     out.querySelector("#eg").closest("section").remove();
   }
@@ -368,6 +372,9 @@ function egDomain(show) {
     colorOf: (d) => COLORS[d.key],
     fmt: (v) => brier(v),
     aria: "Brier score by model, lower is better",
+    // This figure's table is the six-column one already written into the markup above, which
+    // carries more than the bars do; sharedWith points at it rather than duplicating it.
+    table: { sharedWith: out.querySelector("#modelsTable") },
   });
 
   // ---- month by month ----------------------------------------------------------------------
@@ -375,7 +382,7 @@ function egDomain(show) {
   // figure means rescaling one of them, and a rescaled axis is a way of making any two lines look
   // however you want. Small multiples say the same thing without the trick.
   const ms = A.byMonth.filter((m) => m.n >= 30);
-  const monthPlot = (host, pick, { title, yDomain, fmtY, unit }) => {
+  const monthPlot = (host, pick, { title, yDomain, fmtY, unit, table }) => {
     lineChart(out.querySelector(host), [{
       label: title, color: "var(--series-1)",
       points: ms.map((m, i) => ({ x: i, y: pick(m), m })),
@@ -386,18 +393,24 @@ function egDomain(show) {
       fmtY, directLabel: false, aria: title,
       tipOf: (p) => `<b>${monthName(p.m.month)}</b><br>${fmtY(p.y)} ${unit}<br>
         <span class="dim">${p.m.n.toLocaleString()} games</span>`,
+      table,
     });
   };
+  // Small multiples, one table. The first plot owns it and carries both series, because a reader
+  // comparing accuracy against margin error wants them on the same rows.
   monthPlot("#monthAcc", (m) => m.acc * 100, {
     title: "Picked the winner", yDomain: [55, 85], fmtY: (v) => `${v.toFixed(0)}%`, unit: "",
+    table: {
+      into: out.querySelector("#monthTable"),
+      rows: A.byMonth.map((m) => [monthName(m.month), m.n.toLocaleString(), pct(m.acc), brier(m.brier), f1(m.marginMAE)]),
+      head: ["Month", "Games", "Winner", "Brier", "Margin MAE"],
+      caption: "Show every month",
+    },
   });
   monthPlot("#monthMae", (m) => m.marginMAE, {
     title: "Margin error", yDomain: [7, 12], fmtY: (v) => v.toFixed(1), unit: "points off, on average",
+    table: { sharedWith: out.querySelector("#monthTable") },
   });
-  out.querySelector("#monthTable").innerHTML = tableFold(
-    A.byMonth.map((m) => [monthName(m.month), m.n.toLocaleString(), pct(m.acc), brier(m.brier), f1(m.marginMAE)]),
-    { head: ["Month", "Games", "Winner", "Brier", "Margin MAE"], caption: "Show every month" },
-  );
 }
 
 // ---- small pieces ----------------------------------------------------------------------------

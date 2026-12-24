@@ -3,6 +3,11 @@
 // Charts are plain SVG built from the data, following the house rules: one axis, thin marks,
 // recessive grid, a hover layer on every plot, a legend whenever two series share a chart, and a
 // table view behind every figure so nothing is colour-only.
+//
+// The last of those is the only one the code enforces: every chart helper takes its table view as
+// an argument and throws without one. The rest are still conventions you have to keep yourself.
+// See "the table behind every figure" further down for why that one got teeth and the others
+// have not.
 
 export const PAGES = [
   ["index.html", "Home"],
@@ -140,11 +145,71 @@ function tipFor(host) {
  * opts.color / opts.splitAt  bars at or past splitAt take colorHi (used to colour a win/loss split)
  * opts.markers  [{at, label, color}] vertical reference lines
  */
+// ---- the table behind every figure -------------------------------------------------------------
+//
+// The house rules below this file's header have always said that a table view sits behind every
+// figure so that nothing is colour-only. For a long time that was a wish. Six figures shipped
+// without one, and the rule was only noticed when somebody read the comment and then read the
+// pages. A rule written in prose is a rule nobody enforces.
+//
+// Two attempts were made to check it from outside, and a static pass over js/pages/*.js cannot
+// do it: every version of "is there a table near this chart" produced false positives, because
+// the real answer depends on intent the source text does not carry. The reasoning is written out
+// in tools/doctor.mjs. So the check moved to the only place that knows the answer, which is the
+// call itself. A chart helper now takes its table view as an argument and throws without one,
+// which means a figure with no table cannot be written, let alone shipped.
+//
+// Three shapes, because three things are actually true on this site:
+//
+//   table: { into: el, ... }     this figure owns a table; the helper renders it
+//   table: { sharedWith: el }    another figure owns it, on purpose. The two score charts on the
+//                                matchup page share one table because reading them against each
+//                                other is the point of having both.
+//   table: { none: "reason" }    no table, and why. Deliberately awkward and deliberately
+//                                countable: tests/ui.test.mjs asserts how many figures use this,
+//                                so an exemption is a decision somebody makes rather than a
+//                                default somebody drifts into. It is zero today.
+//
+// The escape hatch is here because a check with no way out gets deleted by the first person it
+// inconveniences. One that costs a sentence gets used honestly.
+
+let tableUid = 0;
+
+/** Throws unless the caller said where this figure's table view is. Runs before any DOM work. */
+function requireTableSpec(name, spec) {
+  if (!spec || typeof spec !== "object") {
+    throw new Error(`${name}: every figure needs a table view, so nothing is colour-only. `
+      + `Pass table: { into }, table: { sharedWith } or table: { none: "why not" }.`);
+  }
+  const given = ["into", "sharedWith", "none"].filter((k) => spec[k] != null);
+  if (given.length !== 1) {
+    throw new Error(`${name}: table takes exactly one of into, sharedWith or none; got ${given.length ? given.join(" and ") : "nothing"}.`);
+  }
+  if (spec.none != null && String(spec.none).trim().length < 8) {
+    throw new Error(`${name}: table: { none } needs a reason worth reading, not "${spec.none}".`);
+  }
+}
+
+/** Renders the table view, or points at the figure that owns it, and links the two for a reader. */
+function attachTable(host, spec, build) {
+  if (spec.none != null) return;
+  const target = spec.into ?? spec.sharedWith;
+  if (!target || typeof target.innerHTML !== "string") {
+    throw new Error("table: into/sharedWith must be the element the table lives in, not a selector.");
+  }
+  if (spec.into) target.innerHTML = build();
+  // Tie the figure to its table for anyone not reading the colours.
+  if (!target.id) target.id = `tableview-${++tableUid}`;
+  if (host && host.setAttribute) host.setAttribute("aria-describedby", target.id);
+}
+
 export function distChart(host, h, opts = {}) {
   const {
     width = 640, height = 190, color = "var(--series-1)", colorHi = null, splitAt = null,
     markers = [], xLabel = "", fmt = (v) => v, clipLo = null, clipHi = null, label = "games",
+    table,
   } = opts;
+  requireTableSpec("distChart", table);
   const padL = 34, padR = 10, padT = 10, padB = 26;
   const total = h.counts.reduce((s, v) => s + v, 0) || 1;
 
@@ -229,12 +294,18 @@ export function distChart(host, h, opts = {}) {
       ((x(idx) + bw / 2) / width) * r.width, ((y(c)) / height) * r.height);
   });
   svg.addEventListener("pointerleave", tip.hide);
+  // distChart already holds the histogram, so a figure that owns its table does not have to
+  // restate the data or the formatter to get one.
+  attachTable(host, table, () => (table.rows
+    ? tableFold(table.rows, { head: table.head, caption: table.caption })
+    : distTable(h, { fmt: table.fmt ?? fmt, label: table.label ?? label, caption: table.caption })));
   return svg;
 }
 
 /** Horizontal bars, one row per item. Used for key factors and four-factor comparisons. */
 export function barRows(host, items, opts = {}) {
-  const { width = 540, rowH = 26, max = null, fmt = (v) => f2(v), colorOf = () => "var(--series-1)", signed = false } = opts;
+  const { width = 540, rowH = 26, max = null, fmt = (v) => f2(v), colorOf = () => "var(--series-1)", signed = false, table } = opts;
+  requireTableSpec("barRows", table);
   const height = items.length * rowH + 10;
   const labelW = opts.labelW ?? 168;
   const padR = 52;
@@ -263,6 +334,7 @@ export function barRows(host, items, opts = {}) {
     svg.append(vt);
   });
   host.append(svg);
+  attachTable(host, table, () => tableFold(table.rows, { head: table.head, caption: table.caption }));
   return svg;
 }
 
@@ -271,8 +343,9 @@ export function lineChart(host, series, opts = {}) {
   const {
     width = 560, height = 260, xDomain, yDomain, xLabel = "", yLabel = "",
     diagonal = false, fmtX = (v) => String(v), fmtY = (v) => String(v), tipOf = null,
-    xTicks = 5, yTicks = 5, title = "",
+    xTicks = 5, yTicks = 5, title = "", table,
   } = opts;
+  requireTableSpec("lineChart", table);
   const padL = 46, padR = 14, padT = 12, padB = 34;
   const iw = width - padL - padR, ih = height - padT - padB;
   const [x0, x1] = xDomain, [y0, y1] = yDomain;
@@ -346,6 +419,7 @@ export function lineChart(host, series, opts = {}) {
     });
     svg.addEventListener("pointerleave", tip.hide);
   }
+  attachTable(host, table, () => tableFold(table.rows, { head: table.head, caption: table.caption }));
   return svg;
 }
 

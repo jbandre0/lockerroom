@@ -3,7 +3,7 @@
 // points at a file in the repository or at a number in data/.
 
 import { calibration, accuracy, index, season, fail } from "../data.js";
-import { shell, pct, f1, f2, sgn, esc, barRows, tableFold } from "../ui.js";
+import { shell, pct, f1, f2, sgn, esc, barRows } from "../ui.js";
 
 shell({ page: "about.html" });
 const out = document.getElementById("out");
@@ -282,6 +282,12 @@ function render(C, A, idx, S) {
     colorOf: (d) => (d.value < 0.35 ? "var(--series-2)" : d.value < 0.6 ? "var(--series-4)" : "var(--series-3)"),
     fmt: (v) => pct(v, 0),
     aria: "Share of each statistic that is real repeatable skill rather than luck",
+    table: {
+      into: out.querySelector("#relTable"),
+      rows: relRows.map(([label, v]) => [label, pct(v, 1)]),
+      head: ["Statistic", "Share that is real skill"],
+      caption: "Show every reliability number",
+    },
   });
   out.querySelector("#rel").insertAdjacentHTML("afterend", `
     <div class="legend">
@@ -289,10 +295,6 @@ function render(C, A, idx, S) {
       <span><i class="swatch" style="background:var(--series-4)"></i>mixed</span>
       <span><i class="swatch" style="background:var(--series-3)"></i>mostly skill (over 60%)</span>
     </div>`);
-  out.querySelector("#relTable").innerHTML = tableFold(
-    relRows.map(([label, v]) => [label, pct(v, 1)]),
-    { head: ["Statistic", "Share that is real skill"], caption: "Show every reliability number" },
-  );
 
   const NICE = {
     tempo: "possessions per game", p2: "2-point %", p3: "3-point %", ft: "free-throw %",
